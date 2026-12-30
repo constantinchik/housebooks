@@ -56,12 +56,18 @@ Add `npm run build` for UI changes, and follow `finance-ui`. Each suite starts b
 GitHub runs the same checks on every pull request and on `main` (`.github/workflows/checks.yml`).
 
 ## Ship
-The repository is public: a pushed commit can be read by anyone, and stays readable after a later commit or a force-push removes it.
+The repository is public: a pushed commit can be read by anyone, and stays readable after a later commit or a force-push removes it. `main` only receives `dev`.
 
-1. Commit on `dev`, never on `main`. First bring in what `main` gained: `git fetch && git merge origin/main`.
+**Contributors** (anyone but the owner, and their agents): work on a branch in your own fork, started from `dev`, and open the pull request into `dev`, as in [CONTRIBUTING.md](../../../CONTRIBUTING.md). Steps 2 and 3 hold for your branch too.
+
+**The owner and the owner's agents:**
+
+1. Commit on `dev`, never on `main`. First bring in merged contributions: `git fetch && git merge origin/dev && git merge origin/main`.
 2. **Before every push, read everything it would publish**, each commit and not only the end result, other sessions' commits too:
-   `git log -p --format=fuller origin/main..dev`
+   `git log -p --diff-merges=remerge --format=fuller HEAD --not --remotes`
    Look for names, employers, places, trips, purchases, real amounts and dates, account ids, emails, private hosts and paths, secrets; also in commit messages, author lines, file names. Open every new or changed picture and binary file.
-3. A finding is fixed in the commit that added it, by rewriting the unpushed commits; a later commit that removes it still publishes it. If you are unsure about something, don't push: ask the owner. If it was already pushed, tell the owner at once.
+3. A finding is fixed in the commit that added it, by rewriting the unpushed commits; a later commit that removes it still publishes it. If you are unsure about something, don't push: ask the person you work for. If it was already pushed, tell them at once.
 4. `git push origin dev`, then open a pull request from `dev` to `main` that says what changed and how it was checked. If one is open, the push joins it: update its description. Its title, text and pictures are public too, so the same rule holds.
 5. The owner decides when it is merged. Use a merge commit: squashing or rebasing makes `dev` and `main` drift apart. Never delete `dev`.
+
+A contributor's pull request goes into `dev`, when the owner decides. Review it for personal data as well; if it targets `main`, change its base to `dev`.
