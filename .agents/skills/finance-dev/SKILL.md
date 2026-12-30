@@ -1,6 +1,6 @@
 ---
 name: finance-dev
-description: Use when changing or testing this repo's code (finance/, web/, ai/, scripts/, prompts/, the schema), to set it up, keep the ledger's guarantees and run the right checks.
+description: Use when changing or testing this repo's code (finance/, web/, ai/, scripts/, prompts/, the schema), or when committing, pushing or opening a pull request here, to set it up, keep the ledger's guarantees, run the right checks and publish nothing personal.
 ---
 # Change the finance code
 
@@ -53,4 +53,15 @@ scripts/test.sh                                              # Python; pass -k <
 ```
 Add `npm run build` for UI changes, and follow `finance-ui`. Each suite starts by dropping every test database, so never run both on one server at once. To run them together, give one its own (remove that container afterwards): `FINANCE_TEST_PG_NAME=finance-test-pg-web FINANCE_TEST_PG_PORT=55433 npm test`.
 
-GitHub runs the same checks on every push (`.github/workflows/checks.yml`).
+GitHub runs the same checks on every pull request and on `main` (`.github/workflows/checks.yml`).
+
+## Ship
+The repository is public: a pushed commit can be read by anyone, and stays readable after a later commit or a force-push removes it.
+
+1. Commit on `dev`, never on `main`. First bring in what `main` gained: `git fetch && git merge origin/main`.
+2. **Before every push, read everything it would publish**, each commit and not only the end result, other sessions' commits too:
+   `git log -p --format=fuller origin/main..dev`
+   Look for names, employers, places, trips, purchases, real amounts and dates, account ids, emails, private hosts and paths, secrets; also in commit messages, author lines, file names. Open every new or changed picture and binary file.
+3. A finding is fixed in the commit that added it, by rewriting the unpushed commits; a later commit that removes it still publishes it. If you are unsure about something, don't push: ask the owner. If it was already pushed, tell the owner at once.
+4. `git push origin dev`, then open a pull request from `dev` to `main` that says what changed and how it was checked. If one is open, the push joins it: update its description. Its title, text and pictures are public too, so the same rule holds.
+5. The owner decides when it is merged. Use a merge commit: squashing or rebasing makes `dev` and `main` drift apart. Never delete `dev`.
