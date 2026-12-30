@@ -1,0 +1,193 @@
+/*
+ * Design tokens for shadcn/ui + Tailwind CSS v4.
+ *
+ * Dark (OLED black) is the DEFAULT theme. Light (slate) applies when <html class="light">.
+ * With next-themes: <ThemeProvider attribute="class" defaultTheme="dark" themes={["dark","light"]}>.
+ * Usage: in globals.css →  @import "tailwindcss";  @import "tw-animate-css";  @import "./tokens.css";
+ */
+
+/* shadcn components use `dark:` — make it match everything not inside .light */
+@custom-variant dark (&:where(:not(.light, .light *)));
+
+:root,
+.dark {
+  color-scheme: dark;
+  --radius: 10px;
+  --background: #000000;
+  --foreground: #e6edf5;
+  --card: #0a0e14;
+  --card-foreground: var(--foreground);
+  --popover: #0a0e14;
+  --popover-foreground: var(--foreground);
+  --primary: #009cc3;
+  --primary-foreground: #00141a;
+  --primary-soft: #04232c;
+  --link: #009cc3;
+  --secondary: #131922;
+  --secondary-foreground: var(--foreground);
+  --muted: #11161f;
+  --muted-foreground: #8b98a9;
+  --accent: #161d27;
+  --accent-foreground: var(--foreground);
+  --destructive: #ff6e66;
+  --destructive-foreground: #1a0504;
+  --destructive-soft: #2e0d0b;
+  --success: #34d6b4;
+  --success-foreground: #01201a;
+  --success-soft: #062a24;
+  --warning: #f2b84b;
+  --warning-foreground: #241800;
+  --warning-soft: #2a1f05;
+  --border: #1f2731;
+  --input: #566274;
+  --ring: #009cc3;
+  --brand-navy: #0f131c;
+  --brand-ice: #edf5fd;
+  --brand-cyan: #03cafa;
+  --chart-1: #009cc3;
+  --chart-2: #34d6b4;
+  --chart-3: #f2b84b;
+  --chart-4: #a78bfa;
+  --chart-5: #ff6e66;
+  --sidebar: #000000;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --ck-shadow-sm: 0 0 #0000; /* none on OLED (kept composable with rings) */
+  --ck-shadow-md: 0 0 #0000; /* none on OLED (kept composable with rings) */
+  --ck-shadow-glow: 0 0 0 1px rgba(0,156,195,0.40), 0 0 24px rgba(0,156,195,0.22);
+}
+
+.light {
+  color-scheme: light;
+  --background: #dfe5ec;
+  --foreground: #0b1018;
+  --card: #e9eef3;
+  --card-foreground: var(--foreground);
+  --popover: #eef2f6;
+  --popover-foreground: var(--foreground);
+  --primary: #009cc3;
+  --primary-foreground: #00141a;
+  --primary-soft: #c6e3ee;
+  --link: #0b6680;
+  --secondary: #d1d9e2;
+  --secondary-foreground: var(--foreground);
+  --muted: #d5dce5;
+  --muted-foreground: #4a5565;
+  --accent: #cfd7e1;
+  --accent-foreground: var(--foreground);
+  --destructive: #b0302a;
+  --destructive-foreground: #fff5f4;
+  --destructive-soft: #f1d6d3;
+  --success: #0a6e5d;
+  --success-foreground: #f0fdf9;
+  --success-soft: #cde5df;
+  --warning: #8a5300;
+  --warning-foreground: #fff8eb;
+  --warning-soft: #efdfc0;
+  --border: #c3ccd8;
+  --input: #6b7789;
+  --ring: #0b6680;
+  --brand-navy: #0f131c;
+  --brand-ice: #edf5fd;
+  --brand-cyan: #03cafa;
+  --chart-1: #0b6680;
+  --chart-2: #0a6e5d;
+  --chart-3: #8a5300;
+  --chart-4: #6d4fc2;
+  --chart-5: #b0302a;
+  --sidebar: #e9eef3;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --ck-shadow-sm: 0 1px 2px rgba(15,19,28,0.08);
+  --ck-shadow-md: 0 4px 16px rgba(15,19,28,0.10);
+  --ck-shadow-glow: 0 0 0 1px rgba(11,102,128,0.35), 0 0 16px rgba(0,156,195,0.22);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-link: var(--link);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-soft: var(--warning-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-ice: var(--brand-ice);
+  --color-brand-cyan: var(--brand-cyan);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) - 4px); /* 6px  badges, chips */
+  --radius-md: calc(var(--radius) - 2px); /* 8px  buttons, inputs */
+  --radius-lg: var(--radius);             /* 10px cards, popovers */
+  --radius-xl: calc(var(--radius) + 4px); /* 14px dialogs, auth box */
+
+  --shadow-sm: var(--ck-shadow-sm);
+  --shadow-md: var(--ck-shadow-md);
+  --shadow-glow: var(--ck-shadow-glow);
+
+  --font-sans: var(--font-geist-sans, Geist), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono, "Geist Mono"), ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { @apply bg-background; }
+  body { @apply bg-background text-foreground font-sans text-[15px] leading-6 antialiased; }
+  h1, h2, h3, h4 { @apply font-mono font-semibold; }
+  h1 { @apply text-4xl tracking-[-0.02em]; }
+  h2 { @apply text-2xl tracking-[-0.01em]; }
+  h3 { @apply text-lg; }
+  code, kbd, pre, samp { @apply font-mono; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+}
+
+/* Brand utilities */
+@utility text-display { font-family: var(--font-mono); font-size: 56px; line-height: 60px; font-weight: 600; letter-spacing: -0.03em; }
+@utility eyebrow { font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-foreground); }
+@utility terminal { font-family: var(--font-mono); font-size: 13px; line-height: 20px; background: var(--muted); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; white-space: pre; overflow-x: auto; }
+@utility dot-grid { background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 24px 24px; }
+@utility led { width: 6px; height: 6px; border-radius: 9999px; background: currentColor; flex: none; }
+@utility led-live { box-shadow: 0 0 0 2px var(--background), 0 0 8px currentColor; }

@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv*/
+.coverage
+*.egg-info/
+build/
+dist/
+.smoke*/
+web/node_modules/
+web/.next/
+web/next-env.d.ts
+web/*.tsbuildinfo
+deploy/finance.env
+deploy/.last_build_hash

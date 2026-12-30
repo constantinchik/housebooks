@@ -1,0 +1,18 @@
+{
+  "messages": [
+    {
+      "id":"synthetic-home-depot-attachment","sender":"receipts@homedepot.ca","subject":"Your Home Depot eReceipt","received_at":"2026-10-20T15:00:00+00:00","text":"",
+      "attachments":[{"attachment_id":"synthetic-hd-html","filename":"sapwebform.htm","mime_type":"text/html","html":"<html><body><p>Merchant: Home Depot</p><p>Receipt number: HD-123</p><p>October 20, 2026</p><p>Amount paid CAD $22.59</p></body></html>","provenance":{"source_sha256":"1111111111111111111111111111111111111111111111111111111111111111","extraction_method":"supplied-html"}}]
+    },
+    {
+      "id":"synthetic-html-body-stub","sender":"receipts@shop.example.invalid","subject":"Your Synthetic Shop receipt [#1234-5678]","received_at":"2026-10-20T15:00:00+00:00",
+      "text":"View your receipt in an HTML-capable email client.",
+      "html":"<html><body><script>Total CAD $999.00</script><p>October 20, 2026</p><p>Total CAD $10.00</p></body></html>"
+    },
+    {
+      "id":"synthetic-pdf-text","sender":"receipts@shop.example.invalid","subject":"Your Synthetic Shop receipt [#5678-1234]","received_at":"2026-10-20T15:00:00+00:00",
+      "text":"Your receipt is attached.",
+      "attachments_review":[{"attachment_id":"synthetic-pdf-1","filename":"receipt.pdf","mime_type":"application/pdf","text":"October 20, 2026\nAmount paid USD $17.50","provenance":{"source_sha256":"2222222222222222222222222222222222222222222222222222222222222222","extraction_method":"supplied-pdf-text","extractor_version":"synthetic-1"}}]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "messages": [
+    {"id":"synthetic-graphs","from":"digest@content.example.invalid","subject":"Graphs — Tuesday, Oct 20","internal_ms":1792497600000,"labels":["UNREAD"]},
+    {"id":"synthetic-food-order","from":"orders@food.example.invalid","subject":"Your order has been placed!","internal_ms":1792497600000,"labels":["UNREAD"]},
+    {"id":"synthetic-sign-in","from":"security@bank.example.invalid","subject":"New sign-in attempt","internal_ms":1792497600000,"labels":["UNREAD"]},
+    {"id":"synthetic-opaque-newsletter","from":"digest@content.example.invalid","subject":"The daily edit #42","internal_ms":1792497600000,"labels":["UNREAD"]},
+    {"id":"synthetic-pricing","from":"announcements@software.example.invalid","subject":"Introducing our new pricing plans","internal_ms":1792497600000,"labels":["UNREAD"]},
+    {"id":"synthetic-order-update","from":"orders@store.example.invalid","subject":"Your order #123 has shipped","internal_ms":1792497600000,"labels":["UNREAD"]},
+    {"id":"synthetic-ordered","from":"orders@store.example.invalid","subject":"Ordered: Synthetic costume","internal_ms":1792497600000,"labels":["UNREAD"]}
+  ],
+  "expected_synthetic_answers": {
+    "synthetic-graphs":{"financial_record":"irrelevant","financial_evidence":0.01,"attention":0.5,"bulk_marketing":0.1,"route":"skip"},
+    "synthetic-food-order":{"financial_record":"order_confirmation","financial_evidence":0.99,"attention":0.8,"bulk_marketing":0.01,"route":"read_body"},
+    "synthetic-sign-in":{"financial_record":"irrelevant","financial_evidence":0.01,"attention":0.99,"bulk_marketing":0.01,"route":"skip"},
+    "synthetic-opaque-newsletter":{"financial_record":"irrelevant","financial_evidence":0.01,"attention":0.5,"bulk_marketing":0.2,"route":"skip"},
+    "synthetic-pricing":{"financial_record":"irrelevant","financial_evidence":0.01,"attention":0.5,"bulk_marketing":0.99,"route":"skip"},
+    "synthetic-order-update":{"financial_record":"order_update","financial_evidence":0.99,"attention":0.5,"bulk_marketing":0.01,"route":"read_body"},
+    "synthetic-ordered":{"financial_record":"order_confirmation","financial_evidence":0.99,"attention":0.5,"bulk_marketing":0.01,"route":"read_body"}
+  }
+}

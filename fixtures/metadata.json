@@ -1,0 +1,1 @@
+{"messages":[{"id":"synthetic-receipt","sender":"receipts@example.invalid","subject":"Your paid receipt","received_at":"2026-10-01T12:00:00Z"},{"id":"synthetic-security","sender":"security@example.invalid","subject":"Password changed","received_at":"2026-10-02T12:00:00Z"}]}

@@ -1,0 +1,511 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./tokens.css";
+
+/* A page wide enough for another column. Measured on the content, so the pinned sidebar counts. */
+@custom-variant wide (@container page (width >= 90rem));
+
+/* App shells own scrolling; the public homepage scrolls within its viewport. */
+@layer base {
+  body {
+    font-synthesis-weight: none;
+    text-rendering: optimizeLegibility;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  button,
+  label,
+  [role="tab"],
+  th {
+    @apply font-mono;
+  }
+  [data-slot="card-title"] {
+    @apply font-mono;
+  }
+  [data-slot="sidebar-group-label"] {
+    @apply eyebrow;
+  }
+  [data-slot="sidebar-menu-button"] {
+    @apply font-mono;
+  }
+  [data-slot="sidebar-menu-button"][data-active="true"] {
+    @apply bg-primary-soft text-link;
+  }
+  [data-slot="table-head"] {
+    @apply font-mono text-xs tracking-wide;
+  }
+  [data-slot="table-cell"] {
+    @apply py-4;
+  }
+}
+
+/* Opt-in Chrome-like navigation. Keep the product's cyan tokens outside it. */
+.chrome-sidebar-theme {
+  --sidebar: #e5e3ee;
+  --sidebar-foreground: #302c43;
+  --sidebar-accent: #d1c9eb;
+  --sidebar-accent-foreground: #332454;
+  --sidebar-border: #cec8df;
+  --sidebar-ring: #6b50a3;
+  --sidebar-hover: #dad5e8;
+}
+
+.dark .chrome-sidebar-theme {
+  --sidebar: #1c1c29;
+  --sidebar-foreground: #e5e1f1;
+  --sidebar-accent: #3e3558;
+  --sidebar-accent-foreground: #eee4ff;
+  --sidebar-border: #383344;
+  --sidebar-ring: #c4aff0;
+  --sidebar-hover: #2c293c;
+}
+
+[data-slot="sidebar-wrapper"][data-sidebar-chrome="true"] {
+  --app-shell-gutter: 6px;
+  box-sizing: border-box;
+  height: 100dvh;
+  min-height: 0;
+  padding-block: var(--app-shell-gutter);
+  padding-inline: var(--app-shell-gutter);
+  padding-right: var(--app-shell-gutter);
+  gap: var(--app-shell-gutter);
+  background: var(--sidebar);
+}
+
+[data-sidebar-chrome="true"] .sidebar-nav-header {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  height: 4rem;
+  align-items: center;
+  gap: 4px;
+  padding: 10px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.sidebar-nav-brand {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sidebar-brand-toggle {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.sidebar-header-theme {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.sidebar-header-theme button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--sidebar-foreground);
+}
+
+[data-sidebar-chrome="true"] [data-slot="sidebar-content"] {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+[data-sidebar-chrome="true"] [data-slot="sidebar-group"] {
+  padding: 4px 10px;
+}
+
+[data-sidebar-chrome="true"] [data-slot="sidebar-group-label"] {
+  height: 28px;
+  margin-top: 0;
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+
+[data-sidebar-chrome="true"] [data-slot="sidebar-menu-sub"] {
+  margin-block: 4px;
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-left: 0;
+}
+
+/* Indent child text, not its icon: keep the icon rail fixed at either width. */
+[data-sidebar-chrome="true"]
+  [data-slot="sidebar-menu-sub"]
+  [data-sidebar-label] {
+  padding-left: 12px;
+}
+
+[data-sidebar-chrome="true"] [data-slot="sidebar-menu-sub-item"]::before {
+  content: "";
+  position: absolute;
+  left: 44px;
+  top: 22px;
+  width: 8px;
+  border-top: 1px solid var(--sidebar-border);
+  transition: opacity 150ms ease;
+}
+
+[data-sidebar-chrome="true"] [data-slot="sidebar-menu-button"] {
+  width: 100% !important;
+  min-height: 44px;
+  height: 44px !important;
+  gap: 12px;
+  padding: 12px !important;
+  border-radius: 12px;
+  color: var(--sidebar-foreground);
+}
+
+[data-sidebar-chrome="true"] [data-slot="sidebar-menu-button"] > svg {
+  width: 20px;
+  height: 20px;
+}
+
+[data-sidebar-chrome="true"] [data-sidebar-label] {
+  flex-shrink: 0;
+  white-space: nowrap;
+  transition: opacity 150ms ease;
+}
+
+[data-sidebar-chrome="true"]
+  [data-slot="sidebar-menu-button"][data-active="true"] {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+
+[data-sidebar-chrome="true"] [data-slot="sidebar-menu-button"]:hover,
+[data-sidebar-chrome="true"] .sidebar-nav-header button:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-foreground);
+}
+
+[data-sidebar-chrome="true"] [data-slot="sidebar-menu-button"]:focus-visible,
+[data-sidebar-chrome="true"] .sidebar-nav-header button:focus-visible {
+  outline: 2px solid var(--sidebar-ring);
+  outline-offset: -2px;
+}
+
+/* Only navigation scrolls; keep controls reachable in the rail and drawer. */
+.sidebar-account-footer {
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 8px 10px;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--sidebar-border);
+  overflow: hidden;
+  cursor: default;
+}
+
+.sidebar-footer-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  flex-shrink: 0;
+  gap: 12px;
+  padding: 12px;
+  overflow: hidden;
+  border-radius: 12px;
+  color: var(--sidebar-foreground);
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 13px;
+}
+
+.sidebar-footer-control:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-foreground);
+}
+
+.sidebar-footer-control:focus-visible {
+  outline: 2px solid var(--sidebar-ring);
+  outline-offset: -2px;
+}
+
+.sidebar-account-trigger {
+  height: auto;
+  min-height: 44px;
+  gap: 10px;
+  padding: 6px;
+  overflow: hidden;
+}
+
+.sidebar-account-trigger[data-active="true"] {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+
+.sidebar-account-trigger .sidebar-account-identity {
+  /* Always the open sidebar's width, less the border, paddings, avatar, icon and gaps (101px):
+     sized by the button, the name would wrap tall while the sidebar is still opening. */
+  flex: 0 0 calc(var(--sidebar-width) - 101px);
+  text-align: left;
+}
+
+/* The house stays still; its server is the hamburger. */
+.sidebar-brand-toggle svg.sidebar-brand-mark {
+  width: 32px;
+  height: 33px;
+  flex-shrink: 0;
+}
+.sidebar-brand-mark {
+  --server-fill: #0f131c;
+}
+.dark .sidebar-brand-mark {
+  --server-fill: #edf5fd;
+}
+.sidebar-server-bar {
+  --server-offset: 0px;
+  fill: var(--server-fill);
+  transform-origin: 0 0;
+  transform: translateY(var(--server-offset));
+}
+.sidebar-server-bar[data-server-bar="0"] {
+  --server-offset: -114px;
+}
+.sidebar-server-bar[data-server-bar="2"] {
+  --server-offset: 114px;
+}
+.sidebar-brand-mark[data-motion="expand"] .sidebar-server-bar {
+  animation: sidebar-server-expand 360ms ease-in-out;
+}
+.sidebar-brand-mark[data-motion="collapse"] .sidebar-server-bar {
+  animation: sidebar-server-collapse 360ms ease-in-out;
+}
+/* Both directions return to the supplied server artwork, never a close/X icon. */
+@keyframes sidebar-server-expand {
+  0%,
+  100% {
+    transform: translateY(var(--server-offset));
+  }
+  42% {
+    transform: translateY(calc(var(--server-offset) * 1.24)) scaleX(1.12);
+  }
+}
+@keyframes sidebar-server-collapse {
+  0%,
+  100% {
+    transform: translateY(var(--server-offset));
+  }
+  42% {
+    transform: translateY(calc(var(--server-offset) * 1.24)) scaleX(1.12);
+  }
+}
+
+@media (min-width: 768px) {
+  [data-sidebar-chrome="true"] > [data-slot="sidebar-container"] {
+    cursor: pointer;
+  }
+  [data-sidebar-chrome="true"] [data-slot="sidebar-menu"],
+  [data-sidebar-chrome="true"] [data-slot="sidebar-group-content"] {
+    cursor: default;
+  }
+  [data-sidebar-chrome="true"][data-state="collapsed"] .sidebar-nav-brand {
+    pointer-events: none;
+    grid-column: 1;
+    grid-row: 1;
+    width: 0;
+    padding: 0;
+    visibility: hidden;
+  }
+
+  [data-sidebar-chrome="true"][data-state="collapsed"] .sidebar-nav-header {
+    grid-template-columns: 44px;
+  }
+
+  [data-sidebar-chrome="true"][data-state="collapsed"] .sidebar-header-theme {
+    display: none;
+  }
+}
+
+.page-heading {
+  position: static;
+  background: var(--background);
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.page-heading-title-row {
+  min-height: 44px;
+}
+
+.page-description {
+  max-width: 65ch;
+  line-height: 1.6;
+}
+
+.page-heading-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.page-heading-compact {
+  padding: 8px 16px;
+}
+
+.sidebar-main {
+  --app-content-height: calc(100dvh - var(--app-shell-gutter) * 2 - 2px);
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  border: 1px solid var(--sidebar-border);
+  border-radius: 16px;
+  background: var(--background);
+  overflow: hidden;
+}
+
+/* Phones: the screen is the frame. No gutter, border or rounded inner frame, so content gets the width. */
+@media (max-width: 767px) {
+  [data-slot="sidebar-wrapper"][data-sidebar-chrome="true"] {
+    --app-shell-gutter: 0px;
+  }
+
+  .sidebar-main {
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+@media (min-width: 768px) {
+  [data-slot="sidebar-wrapper"][data-sidebar-chrome="true"] {
+    --app-shell-gutter: 8px;
+    padding-left: 0;
+  }
+
+  /* Click-to-expand changes the surface and content reservation together. */
+  [data-sidebar-chrome="true"][data-slot="sidebar"]
+    > [data-slot="sidebar-gap"] {
+    width: var(--sidebar-width-icon);
+  }
+
+  [data-sidebar-chrome="true"][data-pinned="true"] > [data-slot="sidebar-gap"] {
+    width: var(--sidebar-width);
+  }
+
+  [data-sidebar-chrome="true"] > [data-slot="sidebar-container"] {
+    z-index: 45;
+    top: var(--app-shell-gutter);
+    bottom: var(--app-shell-gutter);
+    height: auto;
+    width: var(--sidebar-width-icon);
+    border: 0;
+  }
+
+  [data-sidebar-chrome="true"][data-state="expanded"]
+    > [data-slot="sidebar-container"] {
+    width: var(--sidebar-width);
+  }
+
+  [data-sidebar-chrome="true"][data-state="collapsed"] [data-sidebar-label] {
+    opacity: 0;
+  }
+
+  [data-sidebar-chrome="true"][data-state="collapsed"]
+    [data-slot="sidebar-menu-sub-item"]::before {
+    opacity: 0;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--background);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--input);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted-foreground);
+}
+
+@layer utilities {
+  .animate-draw {
+    stroke-dasharray: 1000;
+    stroke-dashoffset: 1000;
+    animation: draw 2s ease-in-out forwards infinite;
+  }
+  @keyframes draw {
+    0% {
+      stroke-dashoffset: 1000;
+    }
+    50%,
+    85% {
+      stroke-dashoffset: 0;
+    }
+    100% {
+      stroke-dashoffset: -1000;
+    }
+  }
+  .animate-shake-x {
+    animation: shakeX 0.5s ease-in-out forwards;
+  }
+  @keyframes shakeX {
+    0%,
+    100% {
+      translate: 0;
+    }
+    8%,
+    41%,
+    74% {
+      translate: calc(var(--shake, 0.5rem) * -1);
+    }
+    24%,
+    58%,
+    91% {
+      translate: var(--shake, 0.5rem);
+    }
+  }
+  .animate-wordle-ping {
+    animation: wordle-ping 100ms ease-in-out forwards;
+  }
+  @keyframes wordle-ping {
+    0%,
+    100% {
+      scale: 1;
+    }
+    50% {
+      scale: 1.1;
+    }
+  }
+  .animate-wordle-inner-ping {
+    animation: wordle-inner-ping 100ms ease-in-out forwards;
+  }
+  @keyframes wordle-inner-ping {
+    0%,
+    100% {
+      scale: 1;
+    }
+    50% {
+      scale: 0.9;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

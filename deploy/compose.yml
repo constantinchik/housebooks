@@ -1,0 +1,225 @@
+# Private finance app: `finance` Compose project on the home server's Docker Desktop.
+# Run through scripts/finance-compose.sh (pins project, env file and image revision).
+#
+# - finance-db is Postgres on the internal network only (no published port). The ledger lives in
+#   its named volume; roles from deploy/postgres-init.sql: finance_api owns the schema and is the
+#   only writer, finance_web may only read.
+# - finance-api owns writes and schema upgrades (backup first).
+# - finance-web reads the ledger read-only. It is published on 127.0.0.1 unless FINANCE_WEB_ADDRESS says
+#   otherwise, and checks on every request who is signed in: with a password here, or through Authentik.
+name: finance
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+# finance-api, finance-ai and finance-web run as this user. On Linux scripts/finance-compose.sh sets it to whoever
+# deploys, because only they can read the secret files and the private folder. Docker Desktop doesn't need it.
+x-user: &user
+  user: "${FINANCE_UID:-1000}:${FINANCE_GID:-1000}"
+
+services:
+  finance-db:
+    <<: *hardening
+    image: postgres:17.6-alpine
+    container_name: finance-db
+    # The entrypoint starts as root, prepares the data directory and drops to `postgres`. On Linux that user can't read
+    # the secret files or the setup script (they belong to whoever deploys), so root first copies them into memory for it.
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        install -d -o postgres -g postgres -m 0700 /run/finance-secrets
+        install -o postgres -g postgres -m 0400 /run/secrets/finance_db_* /run/finance-secrets/
+        install -m 0444 /finance-roles.sql /docker-entrypoint-initdb.d/10-finance-roles.sql
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command: [postgres]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_USER: finance_owner
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/finance-secrets/finance_db_owner_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secrets:
+      - finance_db_owner_password
+      - finance_db_api_password
+      - finance_db_web_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init.sql:/finance-roles.sql:ro
+    tmpfs:
+      - /tmp
+      - /run/finance-secrets
+      - /docker-entrypoint-initdb.d
+      - /var/run/postgresql
+    healthcheck:
+      # pg_isready alone also passes when the first start failed and there is no ledger database.
+      test: ["CMD", "psql", "-U", "finance_owner", "-d", "finance", "-qAtc", "SELECT 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    networks: [internal]
+
+  finance-api:
+    <<: [*hardening, *user]
+    image: local/finance-api:${FINANCE_BUILD_HASH:?run scripts/deploy.sh}
+    container_name: finance-api
+    environment:
+      FINANCE_DATABASE_URL: postgresql://finance_api@finance-db:5432/finance
+      FINANCE_DATABASE_PASSWORD_FILE: /run/secrets/finance_db_api_password
+      HOME: /home/finance
+      # "password": this container checks passwords, and prints the setup code while nobody has one.
+      FINANCE_AUTH: ${FINANCE_AUTH:?set in deploy/finance.env (password or authentik)}
+      FINANCE_API_TOKEN_FILE: /run/secrets/finance_api_token
+      # Encrypts Google tokens and API keys in the ledger.
+      FINANCE_SECRETS_KEY_FILE: /run/secrets/finance_secrets_key
+      FINANCE_TIMEZONE: ${FINANCE_TIMEZONE:-UTC}
+      TZ: ${FINANCE_TIMEZONE:-UTC}
+      # Codex for uploaded statements, over a network only these two share.
+      FINANCE_AI_URL: http://finance-ai:8080
+      FINANCE_AI_TOKEN_FILE: /run/secrets/finance_ai_token
+      # Schema upgrades at startup take a backup here first; a weekly backup lands here too.
+      FINANCE_BACKUP_DIR: ${FINANCE_PRIVATE_DIR}/Backups
+      # Uploaded account images go under AccountImages/ here.
+      FINANCE_PRIVATE_DIR: ${FINANCE_PRIVATE_DIR}
+      # Public quotes for the Net Worth page (tickers only); Admin -> Connections can switch them off.
+      FINANCE_QUOTES: "on"
+    secrets:
+      - source: finance_api_token
+        uid: "1000"
+        mode: 0400
+      - source: finance_db_api_password
+        uid: "1000"
+        mode: 0400
+      - source: finance_secrets_key
+        uid: "1000"
+        mode: 0400
+      - source: finance_ai_token
+        uid: "1000"
+        mode: 0400
+    volumes:
+      # Same path as on the Mac, so archive paths stored in the ledger stay valid.
+      - ${FINANCE_PRIVATE_DIR:?set in deploy/finance.env}:${FINANCE_PRIVATE_DIR}
+    tmpfs:
+      - /tmp
+      - /home/finance
+    depends_on:
+      finance-db:
+        condition: service_healthy
+    # egress: Gmail and email screening for people who connected Google; imports may call Jev when
+    # explicitly asked (--live); the quote job
+    # calls Kraken, Yahoo Finance and the Bank of Canada with ticker symbols only.
+    networks: [internal, egress, ai]
+
+  # Runs Codex on the owner's ChatGPT plan. Deliberately has no ledger, private folder or other secret, and
+  # can't reach finance-db or finance-web: statements are untrusted text (ai/server.mjs).
+  finance-ai:
+    <<: [*hardening, *user]
+    image: local/finance-ai:${FINANCE_BUILD_HASH:?run scripts/deploy.sh}
+    container_name: finance-ai
+    environment:
+      FINANCE_AI_TOKEN_FILE: /run/secrets/finance_ai_token
+      FINANCE_AI_MODEL: ${FINANCE_AI_MODEL:-gpt-6-sol}
+      FINANCE_AI_SMALL_MODEL: ${FINANCE_AI_SMALL_MODEL:-gpt-6-luna}
+    secrets:
+      - source: finance_ai_token
+        uid: "1000"
+        mode: 0400
+    volumes:
+      # Its own ChatGPT sign-in, made in Admin -> Connections.
+      - codex:/codex
+    tmpfs:
+      - /tmp
+    networks: [ai]
+
+  finance-web:
+    <<: [*hardening, *user]
+    image: local/finance-web:${FINANCE_BUILD_HASH:?run scripts/deploy.sh}
+    container_name: finance-web
+    environment:
+      FINANCE_DATABASE_URL: postgresql://finance_web@finance-db:5432/finance
+      FINANCE_DATABASE_PASSWORD_FILE: /run/secrets/finance_db_web_password
+      FINANCE_AUTH: ${FINANCE_AUTH}
+      # The time zone until one is chosen in Admin -> Server.
+      FINANCE_TIMEZONE: ${FINANCE_TIMEZONE:-UTC}
+      TZ: ${FINANCE_TIMEZONE:-UTC}
+      FINANCE_ALLOWED_HOSTS: ${FINANCE_ALLOWED_HOSTS:-}
+      # Only for FINANCE_AUTH=authentik; the app refuses to serve if one is missing then.
+      AUTHENTIK_ISSUER: ${AUTHENTIK_ISSUER:-}
+      AUTHENTIK_AUDIENCE: ${AUTHENTIK_AUDIENCE:-}
+      AUTHENTIK_CLIENT_SECRET_FILE: /run/secrets/authentik_client_secret
+      # Shown in Admin -> Server.
+      FINANCE_WEB_ADDRESS: ${FINANCE_WEB_ADDRESS:-127.0.0.1}
+      FINANCE_WEB_PORT: ${FINANCE_WEB_PORT:-4311}
+      # Writes (overrides, rules) go to finance-api over the internal network.
+      FINANCE_API_URL: http://finance-api:8000
+      FINANCE_API_TOKEN_FILE: /run/secrets/finance_api_token
+      # Statement originals, uploads and account images are served from here (read-only; see volumes).
+      FINANCE_PRIVATE_DIR: ${FINANCE_PRIVATE_DIR}
+    secrets:
+      - source: authentik_client_secret
+        uid: "1000"
+        mode: 0400
+      - source: finance_api_token
+        uid: "1000"
+        mode: 0400
+      - source: finance_db_web_password
+        uid: "1000"
+        mode: 0400
+    ports:
+      - "${FINANCE_WEB_ADDRESS:-127.0.0.1}:${FINANCE_WEB_PORT:-4311}:3000"
+    volumes:
+      # Only the folders it serves files from. Never the whole private folder: Backups/ and the old ledger hold
+      # everyone's data, which the database keeps from this container.
+      - ${FINANCE_PRIVATE_DIR}/Sources:${FINANCE_PRIVATE_DIR}/Sources:ro
+      - ${FINANCE_PRIVATE_DIR}/Uploads:${FINANCE_PRIVATE_DIR}/Uploads:ro
+      - ${FINANCE_PRIVATE_DIR}/AccountImages:${FINANCE_PRIVATE_DIR}/AccountImages:ro
+      - ${FINANCE_PRIVATE_DIR}/account-images:${FINANCE_PRIVATE_DIR}/account-images:ro
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    depends_on:
+      finance-api:
+        condition: service_healthy
+    networks: [web, internal]
+
+networks:
+  internal:
+    internal: true
+  egress: {}
+  # finance-api <-> finance-ai, and OpenAI from there.
+  ai: {}
+  # For the published loopback port; finance-web reaches finance-api over `internal`.
+  web: {}
+
+secrets:
+  authentik_client_secret:
+    file: ${AUTHENTIK_CLIENT_SECRET_PATH:-/dev/null}
+  finance_api_token:
+    file: ${FINANCE_API_TOKEN_PATH:-${FINANCE_DB_SECRETS_DIR}/api-token}
+  # Generated by scripts/deploy.sh on first use (random, mode 600, outside git).
+  finance_db_owner_password:
+    file: ${FINANCE_DB_SECRETS_DIR:?set in deploy/finance.env}/owner-password
+  finance_db_api_password:
+    file: ${FINANCE_DB_SECRETS_DIR}/api-password
+  finance_db_web_password:
+    file: ${FINANCE_DB_SECRETS_DIR}/web-password
+  finance_secrets_key:
+    file: ${FINANCE_DB_SECRETS_DIR}/secrets-key
+  finance_ai_token:
+    file: ${FINANCE_DB_SECRETS_DIR}/ai-token
+
+volumes:
+  pgdata:
+    name: finance_pgdata
+  codex:
+    name: finance_codex

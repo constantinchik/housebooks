@@ -1,0 +1,64 @@
+/* The palette categories pick a slot from; the last is spending without one. */
+:root,
+.dark {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #d1a650;
+  --series-9: #44b3d2;
+  --series-10: #c275cb;
+  --series-11: #c18572;
+  --series-12: #86aa45;
+  --series-13: #f07777;
+  --series-14: #9da9b6;
+  --category-uncategorized: var(--series-14);
+  --series-other: #5b6470;
+  --series-single: #338ced;
+  /* Emphasis: context marks recede to this gray; the one that matters keeps the accent. */
+  --series-muted: #39414c;
+  /* Diverging pair (blue <-> red) with a gray midpoint: under vs over the typical month. */
+  --diverge-under: #338ced;
+  --diverge-over: #eb6263;
+}
+
+.light {
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #816015;
+  --series-9: #00769b;
+  --series-10: #9d449b;
+  --series-11: #a0614b;
+  --series-12: #58751b;
+  --series-13: #b54047;
+  --series-14: #647489;
+  --category-uncategorized: var(--series-14);
+  --series-other: #545e6b;
+  --series-single: #257de0;
+  --series-muted: #c2cad4;
+  --diverge-under: #257de0;
+  --diverge-over: #ec4647;
+}
+
+/* Finance brand mark: the dollar sign pulses when the sidebar toggles
+   (The mark pulses its server bars; same timing). */
+.finance-mark-glyph {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.finance-brand-mark[data-motion="expand"] .finance-mark-glyph,
+.finance-brand-mark[data-motion="collapse"] .finance-mark-glyph {
+  animation: finance-glyph-pulse 360ms ease-in-out;
+}
+@keyframes finance-glyph-pulse {
+  0%, 100% { transform: scale(1); }
+  42% { transform: scale(1.14); }
+}

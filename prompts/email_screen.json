@@ -1,0 +1,30 @@
+{
+  "financial_record": {
+    "type": "choice",
+    "instructions": "Classify the email from its sender and subject into one of these types.",
+    "criteria": {
+      "paid_receipt": "Completed payment, paid receipt, refund or payment confirmation",
+      "bill": "Unpaid bill, invoice or amount due",
+      "estimate_booking": "Quote, authorization, reservation or booking estimate",
+      "transfer": "Bank or person-to-person transfer",
+      "revision": "Updated receipt, post-tip total, adjustment or correction",
+      "other_financial": "Recipient-specific account statement or other financial account record",
+      "irrelevant": "No specific recipient financial record: newsletters, Graphs daily reports, offers, product releases, pricing announcements or sign-in alerts alone",
+      "needs_review": "A plausible specific recipient financial record whose type is uncertain; an unknown newsletter topic alone does not qualify",
+      "order_confirmation": "Recipient-specific order placed, Ordered:, purchase acknowledgement or order confirmation; this alone is not a paid receipt",
+      "order_update": "Shipment, delivery, cancellation or status update for the recipient’s existing order"
+    }
+  },
+  "attention": {
+    "type": "noul",
+    "instructions": "Could this need personal attention or remain unread, including personal correspondence, security/sign-in alerts, account/service changes, unpaid bills, deadlines, legal/government, landlord/building, medical, support or delivery problems?"
+  },
+  "bulk_marketing": {
+    "type": "noul",
+    "instructions": "Is this purely impersonal promotional marketing, excluding receipts with ads, personal correspondence, security/sign-in alerts, account/service changes, unpaid bills, deadlines, legal/government, landlord/building, medical, support or delivery problems?"
+  },
+  "financial_evidence": {
+    "type": "noul",
+    "instructions": "Is this about a specific financial record belonging to the recipient (order, receipt, bill, transfer, refund, booking or account statement), rather than generic news, offers or reports?"
+  }
+}

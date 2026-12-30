@@ -1,0 +1,193 @@
+# Housebooks: your household's money in one private place, on your own computer.
+#
+#   1. Put this file in a folder of its own.
+#   2. docker compose up -d
+#   3. docker compose logs finance-api      shows the setup code
+#   4. Open http://localhost:4311 and enter it.
+#
+# Everything of yours is in ./data beside this file (statements, photos, backups, and the passwords the parts use
+# among themselves) and in the Docker volume housebooks_database (the ledger). `docker compose down -v` deletes the ledger.
+#
+# Update:            docker compose pull && docker compose up -d
+# Commands:          docker compose exec finance-api python -m finance
+# Restore a backup:  docker compose run --rm restore ledger-….zip            tests it, changes nothing
+#                    docker compose run --rm restore ledger-….zip --replace   makes it the live ledger
+#
+# Most settings are in the app, under Admin; Admin -> Server also shows the ones below. Those decide how the app starts,
+# so they go in a file named .env beside this one, a line each, then `docker compose up -d` again:
+#   HOUSEBOOKS_ADDRESS=0.0.0.0              answer on your home network, not only on this computer. Without encryption:
+#                                           read "Ways to connect" in the app first.
+#   HOUSEBOOKS_PORT=4311
+#   HOUSEBOOKS_VERSION=1.0.0                stay on one version instead of the latest
+#   HOUSEBOOKS_UID=1000, HOUSEBOOKS_GID=1000   on Linux, who owns ./data: what `id -u` and `id -g` print
+#   HOUSEBOOKS_HOSTS=books.example.dev      only answer to these names, comma-separated
+#   HOUSEBOOKS_AUTH=authentik               sign in through Authentik instead of with a password; also set HOUSEBOOKS_HOSTS,
+#   AUTHENTIK_ISSUER=…, AUTHENTIK_AUDIENCE=…   and put the provider's client secret in
+#                                           ./data/secrets/web/authentik_client_secret
+#
+# Documentation and source: https://github.com/constantinchik/housebooks
+name: housebooks
+
+x-common: &common
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+x-user: &user
+  user: "${HOUSEBOOKS_UID:-1000}:${HOUSEBOOKS_GID:-1000}"
+
+x-api-image: &api-image
+  image: ${HOUSEBOOKS_REGISTRY:-ghcr.io/constantinchik}/housebooks-api:${HOUSEBOOKS_VERSION:-latest}
+
+services:
+  # Runs once at each start: makes the folders and passwords that are missing. It never changes one.
+  setup:
+    <<: [*common, *api-image]
+    restart: "no"
+    user: "0:0"
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    command: [python, -m, finance.server.setup]
+    environment:
+      HOUSEBOOKS_UID: ${HOUSEBOOKS_UID:-1000}
+      HOUSEBOOKS_GID: ${HOUSEBOOKS_GID:-1000}
+    volumes:
+      - ./data:/data
+      - database:/database:ro
+    network_mode: none
+
+  finance-db:
+    <<: *common
+    image: postgres:17.6-alpine
+    # Starts as root, copies the secrets for the postgres user into memory, then drops to that user.
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        install -d -o postgres -g postgres -m 0700 /run/finance-secrets
+        install -o postgres -g postgres -m 0400 /run/secrets/finance_db_* /run/finance-secrets/
+        install -m 0444 /run/secrets/roles.sql /docker-entrypoint-initdb.d/10-finance-roles.sql
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command: [postgres]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_USER: finance_owner
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/finance-secrets/finance_db_owner_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./data/secrets/db:/run/secrets:ro
+    tmpfs: [/tmp, /run/finance-secrets, /docker-entrypoint-initdb.d, /var/run/postgresql]
+    healthcheck:
+      # pg_isready alone also passes when the first start failed and there is no ledger database.
+      test: ["CMD", "psql", "-U", "finance_owner", "-d", "finance", "-qAtc", "SELECT 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    depends_on:
+      setup: {condition: service_completed_successfully}
+    networks: [internal]
+
+  # The only part that changes the ledger. It upgrades the ledger when it starts, after a backup.
+  finance-api:
+    <<: [*common, *user, *api-image]
+    environment: &api-environment
+      FINANCE_DATABASE_URL: postgresql://finance_api@finance-db:5432/finance
+      FINANCE_DATABASE_PASSWORD_FILE: /run/secrets/finance_db_api_password
+      FINANCE_CREATE_LEDGER: "on"
+      HOME: /home/finance
+      FINANCE_AUTH: ${HOUSEBOOKS_AUTH:-password}
+      FINANCE_API_TOKEN_FILE: /run/secrets/finance_api_token
+      FINANCE_SECRETS_KEY_FILE: /run/secrets/finance_secrets_key
+      FINANCE_AI_URL: http://finance-ai:8080
+      FINANCE_AI_TOKEN_FILE: /run/secrets/finance_ai_token
+      FINANCE_PRIVATE_DIR: /data/files
+      FINANCE_BACKUP_DIR: /data/files/Backups
+      # Prices for Net Worth, until Admin -> Connections says otherwise. Only ticker symbols are sent.
+      FINANCE_QUOTES: "on"
+    volumes:
+      - ./data/files:/data/files
+      - ./data/secrets/api:/run/secrets:ro
+    tmpfs: [/tmp, /home/finance]
+    depends_on:
+      finance-db: {condition: service_healthy}
+    networks: [internal, egress, ai]
+
+  # Reads statements with your ChatGPT plan once you connect it in Admin -> Connections. It has no ledger and no files.
+  finance-ai:
+    <<: [*common, *user]
+    image: ${HOUSEBOOKS_REGISTRY:-ghcr.io/constantinchik}/housebooks-ai:${HOUSEBOOKS_VERSION:-latest}
+    environment:
+      FINANCE_AI_TOKEN_FILE: /run/secrets/finance_ai_token
+    volumes:
+      - ./data/secrets/ai:/run/secrets:ro
+      - chatgpt:/codex
+    tmpfs: [/tmp]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+    networks: [ai]
+
+  finance-web:
+    <<: [*common, *user]
+    image: ${HOUSEBOOKS_REGISTRY:-ghcr.io/constantinchik}/housebooks-web:${HOUSEBOOKS_VERSION:-latest}
+    environment:
+      FINANCE_INSTALL: images
+      FINANCE_DATABASE_URL: postgresql://finance_web@finance-db:5432/finance
+      FINANCE_DATABASE_PASSWORD_FILE: /run/secrets/finance_db_web_password
+      FINANCE_AUTH: ${HOUSEBOOKS_AUTH:-password}
+      FINANCE_ALLOWED_HOSTS: ${HOUSEBOOKS_HOSTS:-}
+      AUTHENTIK_ISSUER: ${AUTHENTIK_ISSUER:-}
+      AUTHENTIK_AUDIENCE: ${AUTHENTIK_AUDIENCE:-}
+      AUTHENTIK_CLIENT_SECRET_FILE: /run/secrets/authentik_client_secret
+      FINANCE_WEB_ADDRESS: ${HOUSEBOOKS_ADDRESS:-127.0.0.1}
+      FINANCE_WEB_PORT: ${HOUSEBOOKS_PORT:-4311}
+      FINANCE_API_URL: http://finance-api:8000
+      FINANCE_API_TOKEN_FILE: /run/secrets/finance_api_token
+      FINANCE_PRIVATE_DIR: /data/files
+    ports:
+      - "${HOUSEBOOKS_ADDRESS:-127.0.0.1}:${HOUSEBOOKS_PORT:-4311}:3000"
+    volumes:
+      - ./data/secrets/web:/run/secrets:ro
+      # Only the folders it shows files from, never the backups.
+      - ./data/files/Sources:/data/files/Sources:ro
+      - ./data/files/Uploads:/data/files/Uploads:ro
+      - ./data/files/AccountImages:/data/files/AccountImages:ro
+      - ./data/files/account-images:/data/files/account-images:ro
+    tmpfs: [/tmp, /app/.next/cache]
+    depends_on:
+      finance-api: {condition: service_healthy}
+    networks: [web, internal]
+
+  # Only when you call it: docker compose run --rm restore ledger-….zip
+  restore:
+    <<: [*common, *user, *api-image]
+    restart: "no"
+    profiles: [restore]
+    entrypoint: [python, -m, finance.commands.restore]
+    environment:
+      <<: *api-environment
+      FINANCE_OWNER_PASSWORD_FILE: /run/owner/finance_db_owner_password
+    volumes:
+      - ./data/files:/data/files:ro
+      - ./data/secrets/api:/run/secrets:ro
+      - ./data/secrets/owner:/run/owner:ro
+    tmpfs: [/tmp, /home/finance]
+    depends_on:
+      finance-db: {condition: service_healthy}
+    networks: [internal]
+
+networks:
+  internal: {internal: true}
+  egress: {}
+  ai: {}
+  web: {}
+
+volumes:
+  database:
+  chatgpt:

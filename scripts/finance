@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Run a ledger command inside finance-api, the ledger's only writer.
+# Usage: scripts/finance AREA ...      e.g. scripts/finance ledger status; without AREA it lists them
+# Paths under FINANCE_PRIVATE_DIR work unchanged (same mount path); the ledger is finance-db
+# (FINANCE_DATABASE_URL in the container), so no --db is needed.
+set -euo pipefail
+REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+TTY=(-T)
+[[ -t 0 && -t 1 ]] && TTY=()
+exec "$REPO_DIR/scripts/finance-compose.sh" exec "${TTY[@]+"${TTY[@]}"}" finance-api python -m finance "$@"

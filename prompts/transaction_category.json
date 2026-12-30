@@ -1,0 +1,19 @@
+{
+  "category": {
+    "type": "choice",
+    "instructions": "Choose the best monthly budget category for this transaction from its merchant and any supplied evidence. Use ordinary merchant knowledge; use needs_review only when genuinely uncertain.",
+    "criteria": {
+      "Housing & Utilities": "Rent, phone, internet, insurance and household utilities, including recurring bills",
+      "Food & Drink": "Groceries, restaurants, alcohol and food delivery; meals and drinks rather than entertainment admission",
+      "Shopping": "Physical goods, including costumes; excludes food",
+      "Digital": "One-off software purchases and credit packs",
+      "Fun": "Attractions, events, entertainment admission and nightlife activities",
+      "Travel": "Flights, hotels, trip rental cars and other transport during trips",
+      "Giving": "Evidenced gifts or charitable donations; a personal relationship alone is insufficient",
+      "Subscription": "Recurring SaaS, Prime and other memberships; excludes Housing & Utilities bills",
+      "Transportation": "Everyday local transit, rides, fuel and transport",
+      "Personal Care": "Haircuts, grooming, pharmacy and other personal care",
+      "needs_review": "Internal review status, not a spending category"
+    }
+  }
+}

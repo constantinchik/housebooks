@@ -1,0 +1,46 @@
+{
+  "messages": [
+    {
+      "id": "synthetic-amazon-ordered",
+      "sender": "auto@amazon.ca",
+      "subject": "Ordered: Example Cam 2",
+      "received_at": "2026-11-18T14:00:00+00:00",
+      "text": "Order # 123-1234567-1234567\n* Example Cam 2 4K Webcam Full Listing\nQuantity: 1\n19.99 CAD\nTotal 22.59 CAD\nOrder # 123-1234567-1234567\n* Example Cam 2 4K Webcam Full Listing\nQuantity: 1\n19.99 CAD\nTotal 22.59 CAD\nOrder # 999-1234567-1234567\n* USB Cable Full Listing\nQuantity: 2\n8.00 CAD\nTotal 9.04 CAD"
+    },
+    {
+      "id": "synthetic-uber-original-natural",
+      "sender": "uber@uber.com",
+      "subject": "[Personal] Your Wednesday morning trip with Uber",
+      "received_at": "2026-11-18T15:00:00+00:00",
+      "text": "Nov 18, 2026\nTotal\n$11.96\n9:00 AM\n100 Synthetic Street\n9:15 AM\n200 Example Avenue"
+    },
+    {
+      "id": "synthetic-uber-revised-natural",
+      "sender": "uber@uber.com",
+      "subject": "[Personal] Your Wednesday morning trip with Uber",
+      "received_at": "2026-11-18T16:00:00+00:00",
+      "text": "Nov 18, 2026\nTotal\n$14.96\nTip\n$3.00\n9:00 AM\n100 Synthetic Street\n9:15 AM\n200 Example Avenue"
+    },
+    {
+      "id": "synthetic-skip-multiline",
+      "sender": "orders@skipthedishes.com",
+      "subject": "Your Skip receipt",
+      "received_at": "2026-11-18T19:00:00+00:00",
+      "text": "Order # skip-synthetic\nNovember 18, 2026\nTotal (CAD)\n$33.00\nx1 Burger\n$12.00\nSuggested for you: Fries"
+    },
+    {
+      "id": "synthetic-merchant-domain",
+      "sender": "billing@synthetic-software.invalid",
+      "subject": "Your Synthetic Software receipt [#1234-5678]",
+      "received_at": "2026-11-18T19:00:00+00:00",
+      "text": "Amount paid $10.00"
+    },
+    {
+      "id": "synthetic-bank-transfer",
+      "sender": "notify@synthetic-bank.invalid",
+      "subject": "Interac e-transfer received",
+      "received_at": "2026-11-18T19:00:00+00:00",
+      "text": "Sender: Synthetic Partner\nMessage: shared groceries\nTotal: CAD $12.00"
+    }
+  ]
+}

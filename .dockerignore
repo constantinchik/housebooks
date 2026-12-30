@@ -1,0 +1,12 @@
+.git
+.venv*
+**/__pycache__
+web
+tests
+fixtures
+docs
+deploy/*
+!deploy/postgres-init.sql
+*.egg-info
+build
+dist

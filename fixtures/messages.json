@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "messages": [
+    {
+      "id": "synthetic-uber",
+      "sender": "receipts@uber.com",
+      "subject": "Your receipt",
+      "received_at": "2026-10-11T12:00:00+00:00",
+      "text": "Trip ID: synthetic-trip\nDate: 2026-10-10\nTotal: CAD $20.00"
+    },
+    {
+      "id": "synthetic-unsupported",
+      "sender": "support@example.invalid",
+      "subject": "Delivery issue",
+      "received_at": "2026-10-12T12:00:00+00:00",
+      "text": "Please contact support."
+    }
+  ]
+}

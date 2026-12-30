@@ -1,0 +1,137 @@
+{
+  "txn_7223ea4cecd59aa2e961c1f0": {
+    "model": "synthetic-offline-only",
+    "answers": {
+      "category": {
+        "type": "choice",
+        "choice": "Food & Drink",
+        "confidence": 1.0,
+        "probabilities": {
+          "Housing & Utilities": 0.0,
+          "Food & Drink": 1.0,
+          "Shopping": 0.0,
+          "Digital": 0.0,
+          "Fun": 0.0,
+          "Travel": 0.0,
+          "Giving": 0.0,
+          "Subscription": 0.0,
+          "Transportation": 0.0,
+          "Personal Care": 0.0,
+          "needs_review": 0.0
+        }
+      }
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5
+    }
+  },
+  "txn_bdec7c10026fcddbef73f000": {
+    "model": "synthetic-offline-only",
+    "answers": {
+      "category": {
+        "type": "choice",
+        "choice": "Food & Drink",
+        "confidence": 1.0,
+        "probabilities": {
+          "Housing & Utilities": 0.0,
+          "Food & Drink": 1.0,
+          "Shopping": 0.0,
+          "Digital": 0.0,
+          "Fun": 0.0,
+          "Travel": 0.0,
+          "Giving": 0.0,
+          "Subscription": 0.0,
+          "Transportation": 0.0,
+          "Personal Care": 0.0,
+          "needs_review": 0.0
+        }
+      }
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5
+    }
+  },
+  "txn_9f64a4aa9f4aa3fea252647d": {
+    "model": "synthetic-offline-only",
+    "answers": {
+      "category": {
+        "type": "choice",
+        "choice": "Shopping",
+        "confidence": 1.0,
+        "probabilities": {
+          "Housing & Utilities": 0.0,
+          "Food & Drink": 0.0,
+          "Shopping": 1.0,
+          "Digital": 0.0,
+          "Fun": 0.0,
+          "Travel": 0.0,
+          "Giving": 0.0,
+          "Subscription": 0.0,
+          "Transportation": 0.0,
+          "Personal Care": 0.0,
+          "needs_review": 0.0
+        }
+      }
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5
+    }
+  },
+  "txn_fa615305e93c9dfe65cb3870": {
+    "model": "synthetic-offline-only",
+    "answers": {
+      "category": {
+        "type": "choice",
+        "choice": "Shopping",
+        "confidence": 1.0,
+        "probabilities": {
+          "Housing & Utilities": 0.0,
+          "Food & Drink": 0.0,
+          "Shopping": 1.0,
+          "Digital": 0.0,
+          "Fun": 0.0,
+          "Travel": 0.0,
+          "Giving": 0.0,
+          "Subscription": 0.0,
+          "Transportation": 0.0,
+          "Personal Care": 0.0,
+          "needs_review": 0.0
+        }
+      }
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5
+    }
+  },
+  "txn_c79510b4c37b8c81d5878674": {
+    "model": "synthetic-offline-only",
+    "answers": {
+      "category": {
+        "type": "choice",
+        "choice": "needs_review",
+        "confidence": 1.0,
+        "probabilities": {
+          "Housing & Utilities": 0.0,
+          "Food & Drink": 0.0,
+          "Shopping": 0.0,
+          "Digital": 0.0,
+          "Fun": 0.0,
+          "Travel": 0.0,
+          "Giving": 0.0,
+          "Subscription": 0.0,
+          "Transportation": 0.0,
+          "Personal Care": 0.0,
+          "needs_review": 1.0
+        }
+      }
+    },
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5
+    }
+  }
+}

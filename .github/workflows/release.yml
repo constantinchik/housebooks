@@ -1,0 +1,58 @@
+# A tag such as v1.0.0 checks the code, builds the images for Intel and ARM, installs them like a new user would,
+# and only then publishes them with the compose.yaml to download. Does nothing while the repository is private.
+name: Release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: read
+env:
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
+jobs:
+  checks:
+    if: ${{ !github.event.repository.private }}
+    uses: ./.github/workflows/checks.yml
+  build:
+    needs: checks
+    strategy:
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - run: scripts/build-images.sh "$VERSION" "$REGISTRY"
+      - run: scripts/test-install.sh "$VERSION" "$REGISTRY"
+      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Upload under a name of its own; people get it in the next job, when both processors passed
+        run: |
+          for image in api ai web; do
+            docker tag "$REGISTRY/housebooks-$image:$VERSION" "$REGISTRY/housebooks-$image:$VERSION-${{ matrix.arch }}"
+            docker push "$REGISTRY/housebooks-$image:$VERSION-${{ matrix.arch }}"
+          done
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Publish the version, and make it the latest unless it is a preview such as v1.1.0-rc1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"; tags=("$version"); flags=(--prerelease)
+          [[ "$version" == *-* ]] || { tags+=(latest); flags=(--latest); }
+          for image in api ai web; do
+            name="$REGISTRY/housebooks-$image"
+            docker buildx imagetools create "${tags[@]/#/--tag=$name:}" "$name:$version-amd64" "$name:$version-arm64"
+          done
+          gh release create "$GITHUB_REF_NAME" install/compose.yaml --title "Housebooks $version" --generate-notes "${flags[@]}"
