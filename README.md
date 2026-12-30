@@ -8,6 +8,8 @@
 
 Drop in bank statements. See where the money goes, what you own, and what needs your attention.
 
+**[Read the story: what it is, how it started and why it’s built this way →](https://chiker.dev/about/housebooks)**
+
 [What it does](#what-it-does) · [Try it](#try-it-in-a-few-minutes) · [How it works](#how-it-works) · [Run it yourself](#run-it-yourself) · [Privacy](#privacy)
 
 <br>
