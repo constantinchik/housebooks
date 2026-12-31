@@ -19,7 +19,7 @@ HTTP (internal Docker network only, never published):
   POST /category-check/options|start|read|accept|keep|again|close   look through past transactions for one category
   POST /brands/save|reset                 Logos, colours and names of brands (admin)
   POST /google/start|finish|disconnect|run, /services/status|test|save|ai-connect|ai-disconnect   Gmail and ChatGPT setup
-  POST /household/settings           time zone, live prices and AI models for everyone (admin)
+  POST /household/settings           time zone, live prices, AI models and signing out of Authentik, for everyone (admin)
   POST /rules/save|move|test|apply|remove   a person's categorization rules
   POST /wealth/room                  computed contribution room for one person (read)
   POST /wealth/manual|room-baseline|flow-add|flow-remove|action-create|action-update   Net Worth writes

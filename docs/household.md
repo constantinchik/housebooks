@@ -8,7 +8,7 @@
 - Sharing is each person's own decision (Settings → Sharing). View access never allows a change.
 - The admin decides who may join and who may use AI and Gmail (Admin → People), and sees no one's finances. Each background job checks those switches again.
 - Receipts match only charges on accounts of the person whose mail they came from.
-- Shared by everyone: categories, brands, prices, yearly limits, and the household settings (`finance/household/settings.py`: time zone, live prices, AI models). Rules and merchant names stay personal.
+- Shared by everyone: categories, brands, prices, yearly limits, and the household settings (`finance/household/settings.py`: time zone, live prices, AI models, signing out of Authentik). Rules and merchant names stay personal.
 
 ## Signing in
 `FINANCE_AUTH` in `deploy/finance.env` chooses one way for everyone.
@@ -20,7 +20,7 @@
 - Only hashes are stored: scrypt for passwords, SHA-256 for the random session tokens and codes. `finance_web` can't read passwords or sessions. A restored backup keeps passwords and signs everyone out.
 - Whoever holds a link can sign in as that person. The admin makes these links, so the household trusts its admin; using one signs the person's other devices out, and they notice that their old password stopped working.
 
-**`authentik`**: the Authentik user id is `people.authentik_sub`; an unknown one sees only **Ask to join**.
+**`authentik`**: the Authentik user id is `people.authentik_sub`; an unknown one sees only **Ask to join**. **Sign out** goes to Authentik's own page for it. That ends the session for this app; while the person's Authentik session lasts, the app opens again without asking. With **Admin → Server → Sign out of Authentik too**, it goes to Authentik's default invalidation flow instead, which ends that session and the app's with it.
 
 Both can be linked to the same person, so changing the setting keeps everyone's data. A password sign-in has the subject `login:<person id>`; Authentik ids that look like that are refused.
 

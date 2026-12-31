@@ -37,7 +37,7 @@ class HealthTest(unittest.TestCase):
     def test_current_ledger_is_healthy_and_untouched(self):
         with LedgerDB(self.path) as db:
             before = db.fingerprint()
-            self.assertEqual(health(self.path), (200, {'status': 'ok', 'schema': 34}))
+            self.assertEqual(health(self.path), (200, {'status': 'ok', 'schema': 35}))
             self.assertEqual(db.fingerprint(), before)
 
     def test_wrong_schema_or_garbage_is_unhealthy(self):

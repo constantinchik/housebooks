@@ -18,8 +18,8 @@ import { PageFrame } from "@/components/layout/page/page-frame"
 import { ledgerUpdatedAt, withLedger } from "@/lib/finance/ledger"
 import { currentView, HOUSEHOLD } from "@/lib/finance/person-view"
 import { viewerPerson, visiblePeople, type Person } from "@/lib/finance/scope"
-import { currentViewer, passwordSignIn, signedOut } from "@/lib/finance/session"
-import { readMe, type Me } from "@/lib/finance/household"
+import { currentViewer, signInMode, signedOut } from "@/lib/finance/session"
+import { readAuthentikSignOut, readMe, type Me } from "@/lib/finance/household"
 import { readBrandSettings } from "@/lib/finance/brand-settings"
 import type { BrandSetting } from "@/lib/finance/brands"
 import type { Category } from "@/lib/finance/categories"
@@ -33,23 +33,23 @@ import { JoinScreen } from "./join-screen"
 import { FinanceMenuItems } from "./nav"
 import { PersonSwitcher, ViewingBanner } from "./person-switcher"
 
-async function shellData(): Promise<{ when: string | null; people: Person[]; me: Me | null; username: string; brands: BrandSetting[]; categories: Category[] }> {
+async function shellData(): Promise<{ when: string | null; people: Person[]; me: Me | null; username: string; brands: BrandSetting[]; categories: Category[]; signOutEverything: boolean }> {
   try {
     const viewer = await currentViewer()
-    const { when, people, brands, categories } = await withLedger(async (db) => {
+    const { when, people, brands, categories, signOutEverything } = await withLedger(async (db) => {
       const self = await viewerPerson(db, viewer)
-      return { when: await ledgerUpdatedAt(db), people: self ? await visiblePeople(db, self) : [], brands: await readBrandSettings(db), categories: await readCategories(db) }
+      return { when: await ledgerUpdatedAt(db), people: self ? await visiblePeople(db, self) : [], brands: await readBrandSettings(db), categories: await readCategories(db), signOutEverything: await readAuthentikSignOut(db) }
     })
-    return { people, brands, categories, me: await readMe(), username: viewer.name, when: when ? new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeStyle: "short" }).format(when) : null }
+    return { people, brands, categories, signOutEverything, me: await readMe(), username: viewer.name, when: when ? new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeStyle: "short" }).format(when) : null }
   } catch {
-    return { when: null, people: [], me: null, username: "", brands: [], categories: [] }
+    return { when: null, people: [], me: null, username: "", brands: [], categories: [], signOutEverything: false }
   }
 }
 
 /** The signed-in app shell: chrome sidebar (pinned state in a cookie) and a framed page. */
 export async function AppShell({ children }: { children: React.ReactNode }) {
   if (await signedOut()) return children // only the pages that proxy.ts opens to everyone
-  const [{ when, people, me, username, brands, categories }, chosen] = await Promise.all([shellData(), currentView()])
+  const [{ when, people, me, username, brands, categories, signOutEverything }, chosen] = await Promise.all([shellData(), currentView()])
   // Signed in, but not (or no longer) in the household: only the join page, and no page behind it runs.
   if (me && me.state !== "member") return <JoinScreen state={me.state} suggestedName={/^[0-9a-f-]{36}$/.test(username) ? "" : username} />
   const shared = people.slice(1)
@@ -81,7 +81,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </div></Tip> : null}
           <ConnectionSidebarNotice />
-          <FinanceUserMenu password={passwordSignIn()} name={people[0]?.name ?? "Your account"} admin={me?.admin ?? false} waiting={me?.waiting ?? 0} backupWarning={me?.backupWarning ?? null} gmailWarning={me?.gmailWarning ?? null} />
+          <FinanceUserMenu signIn={signInMode()} signOutEverything={signOutEverything} name={people[0]?.name ?? "Your account"} admin={me?.admin ?? false} waiting={me?.waiting ?? 0} backupWarning={me?.backupWarning ?? null} gmailWarning={me?.gmailWarning ?? null} />
         </SidebarFooter>
       </Sidebar>
       <div className="sidebar-main flex min-w-0 flex-1 flex-col">

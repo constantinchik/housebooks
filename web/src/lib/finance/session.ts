@@ -1,7 +1,7 @@
 import "server-only"
 import { cache } from "react"
 import { headers } from "next/headers"
-import { AuthConfigError, authConfigFromEnv, verifyRequest, type AuthConfig } from "./auth"
+import { AuthConfigError, authConfigFromEnv, authentikSignOutUrl, verifyRequest, type AuthConfig } from "./auth"
 import { sessionOwner } from "./sessions"
 
 export type CurrentUser = { subject?: string; name: string }
@@ -29,9 +29,20 @@ export async function currentUser(): Promise<CurrentUser> {
   return { subject, name }
 }
 
+/** How people sign in: with a password, through Authentik, or not at all (local dev only). */
+export function signInMode(): AuthConfig["mode"] {
+  return gateConfig().mode
+}
+
+/** Where Sign out leads with Authentik: its sign-out for this app, on the app's own address (docs/deployment.md), or for everything. */
+export function authentikSignOut(everything: boolean): string {
+  const config = gateConfig()
+  return everything && config.mode === "authentik" ? authentikSignOutUrl(config.issuer) : "/outpost.goauthentik.io/sign_out"
+}
+
 /** Whether people sign in here with a password, rather than through Authentik. */
 export function passwordSignIn(): boolean {
-  return gateConfig().mode === "password"
+  return signInMode() === "password"
 }
 
 /** A page anyone may open (sign-in, an invite, the connection guide), seen by someone who isn't signed in. */

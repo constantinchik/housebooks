@@ -73,7 +73,7 @@ export async function testService(service: Service): Promise<ActionResult> {
   return tryService(service)
 }
 
-export async function saveHousehold(fields: { timezone?: string; prices?: boolean; ai_model?: string; ai_small_model?: string }): Promise<ActionResult> {
+export async function saveHousehold(fields: { timezone?: string; prices?: boolean; ai_model?: string; ai_small_model?: string; authentik_sign_out?: boolean }): Promise<ActionResult> {
   return call("/household/settings", { fields })
 }
 

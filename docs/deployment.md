@@ -40,7 +40,7 @@ A proxy must keep the `Host` header and send `X-Forwarded-Proto`; Caddy and Tail
 
 ### Use Authentik
 1. Create a proxy provider for one application (forward auth), with the user's UUID as its subject. Save its client secret in a file only you can read: `data/secrets/web/authentik_client_secret`, or the file named in `AUTHENTIK_CLIENT_SECRET_PATH`.
-2. Have the reverse proxy use Authentik forward auth and pass the `X-authentik-jwt` header on to the app.
+2. Have the reverse proxy use Authentik forward auth and pass the `X-authentik-jwt` header on to the app. It must also send `/outpost.goauthentik.io/*` on the app's address to Authentik: signing in and out go there. `AUTHENTIK_ISSUER` must start with the address people open Authentik at: **Sign out of Authentik too** (Admin → Server) leads there.
 3. Set `AUTHENTIK_ISSUER`, `AUTHENTIK_AUDIENCE`, the names the app is opened by (`HOUSEBOOKS_HOSTS` / `FINANCE_ALLOWED_HOSTS`) and `HOUSEBOOKS_AUTH=authentik` / `FINANCE_AUTH=authentik`, and apply them.
 4. Link yourself: `finance networth person-set P0001 --name "Your name" --sub <your-authentik-user-uuid>`
 
@@ -113,7 +113,7 @@ To stop someone: **Pause** in Admin → People. Their data is kept. With Authent
 - **Google** needs HTTPS with a public name, or `http://localhost`; the page says so when it can't work. Google is asked to exchange a made-up code, which tells a wrong client from a right one.
 - **Gmail:** each person then connects their own under Settings → Connections ([household.md](household.md#gmail)).
 
-**Admin → Server** has the household's time zone (the first person's browser sets it) and shows how the install runs, with the line to write for each setting that needs a restart. A choice in the app wins over the same setting in the file.
+**Admin → Server** has the household's time zone (the first person's browser sets it) and explains how the install runs: what each setting that needs a restart is for (with Authentik its values too, never the secret), and the steps to change it. A choice in the app wins over the same setting in the file.
 
 ## Publish a release
 Push a tag such as `v1.0.0`. GitHub runs the checks, builds the images for Intel and ARM, installs them like a new user would (`scripts/test-install.sh`) and publishes them with `install/compose.yaml`. A tag such as `v1.1.0-rc1` is a preview and doesn't become `latest`. Nothing is published while the repository is private.
