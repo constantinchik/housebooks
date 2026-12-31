@@ -9,7 +9,7 @@ import { currentViewer } from "./session"
 import { setHouseholdZone } from "./zone"
 import { summarize, type GroupRow, type MonthSummary } from "./summary"
 
-export const SCHEMA_VERSION = 34
+export const SCHEMA_VERSION = 35
 
 export { LedgerError, closeLedgerPools, databaseUrl }
 

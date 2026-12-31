@@ -1,4 +1,4 @@
-"""What the admin chooses for the whole household in the app: time zone, live prices, AI models.
+"""What the admin chooses for the whole household in the app: time zone, live prices, AI models, signing out of Authentik.
 
 A choice here wins over the install's own setting (environment). finance-api keeps the choices in memory, because the
 code that needs them often has no database at hand: `load` runs at the start and after each change.
@@ -12,7 +12,8 @@ from finance.networth.wealth import WealthError
 from .admin import require_admin
 
 MODEL = re.compile(r'[a-z0-9][A-Za-z0-9._-]{1,59}')
-DEFAULTS = {'timezone': ('FINANCE_TIMEZONE', 'UTC'), 'prices': ('FINANCE_QUOTES', 'off'), 'ai_model': (None, None), 'ai_small_model': (None, None)}
+DEFAULTS = {'timezone': ('FINANCE_TIMEZONE', 'UTC'), 'prices': ('FINANCE_QUOTES', 'off'), 'ai_model': (None, None), 'ai_small_model': (None, None),
+            'authentik_sign_out': (None, 'off')}
 _chosen = {}
 
 
@@ -33,9 +34,9 @@ def _checked(key, given):
         return None  # back to the install's own setting
     if key == 'timezone' and given not in available_timezones():
         raise WealthError('Choose a time zone from the list')
-    if key == 'prices':
+    if key in ('prices', 'authentik_sign_out'):
         if not isinstance(given, bool):
-            raise WealthError('Live prices are on or off')
+            raise WealthError('This setting is on or off')
         return 'on' if given else 'off'
     if key.startswith('ai_') and not (isinstance(given, str) and MODEL.fullmatch(given)):
         raise WealthError('A model name has letters, digits, dots and dashes')

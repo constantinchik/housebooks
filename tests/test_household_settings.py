@@ -30,14 +30,18 @@ class SettingsTests(Household):
         with self.db() as db:
             settings.load(db)  # as after a restart
         self.assertEqual((settings.value('timezone'), settings.value('prices')), ('Europe/Berlin', 'off'))
-        self.assertEqual(self.save(timezone='', prices=None), {'timezone': 'America/Toronto', 'prices': 'on', 'ai_model': None, 'ai_small_model': None})
+        self.assertEqual(self.save(timezone='', prices=None), {'timezone': 'America/Toronto', 'prices': 'on', 'ai_model': None, 'ai_small_model': None, 'authentik_sign_out': 'off'})
 
     def test_only_the_admin_and_only_known_values(self):
         with self.assertRaises(AccessError):
             self.save('sub-sam', timezone='UTC')
-        for bad in ({'timezone': 'Mars/Base'}, {'prices': 'yes'}, {'ai_model': '--model'}, {'ai_model': 'a b'}, {'other': 1}, {}):
+        for bad in ({'timezone': 'Mars/Base'}, {'prices': 'yes'}, {'authentik_sign_out': 'on'}, {'ai_model': '--model'}, {'ai_model': 'a b'}, {'other': 1}, {}):
             with self.assertRaises(ValueError):
                 self.save(**bad)
+
+    def test_signing_out_of_authentik_too_is_kept(self):
+        self.assertEqual(self.save(authentik_sign_out=True)['authentik_sign_out'], 'on')
+        self.assertEqual(self.save(authentik_sign_out=False)['authentik_sign_out'], 'off')
 
     def test_chosen_models_are_asked(self):
         self.save(ai_model='gpt-9', ai_small_model='gpt-9-mini')

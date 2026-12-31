@@ -4,13 +4,14 @@ import { notFound } from "next/navigation"
 import { FileCog, MousePointerClick } from "lucide-react"
 import { CopyBox } from "@/components/finance/copy-box"
 import { HintRows } from "@/components/finance/hint-rows"
+import { AuthentikForm } from "@/components/finance/settings/authentik-form"
 import { ZoneForm } from "@/components/finance/settings/zone-form"
 import { SectionTitle } from "@/app/settings/section"
 import { connectionOf, originOf, type Connection } from "@/lib/finance/connection"
-import { readMe } from "@/lib/finance/household"
+import { readAuthentikSignOut, readMe } from "@/lib/finance/household"
 import { install, setting, SOURCE_URL, version } from "@/lib/finance/install"
 import { withLedger } from "@/lib/finance/ledger"
-import { passwordSignIn } from "@/lib/finance/session"
+import { signInMode } from "@/lib/finance/session"
 import { householdZone } from "@/lib/finance/zone"
 
 export const dynamic = "force-dynamic"
@@ -24,14 +25,15 @@ type Row = { name: string; value: React.ReactNode; warn?: boolean; how?: React.R
 /** Settings of the household, and how this install runs. What a container is started with can't be changed from inside it, so those rows say which line to write. */
 export default async function ServerAdminPage() {
   if (!(await readMe()).admin) notFound()
-  const zone = await withLedger(async () => householdZone())
+  const { zone, signOut } = await withLedger(async (db) => ({ zone: householdZone(), signOut: await readAuthentikSignOut(db) }))
   const from = await headers()
   const connection = connectionOf(from)
   const address = process.env.FINANCE_WEB_ADDRESS?.trim() || "127.0.0.1"
   const port = process.env.FINANCE_WEB_PORT?.trim() || "4311"
   const own = /^(127\.|localhost$|\[?::1)/.test(address)
   const hosts = process.env.FINANCE_ALLOWED_HOSTS?.split(",").map((h) => h.trim()).filter(Boolean) ?? []
-  const password = passwordSignIn()
+  const mode = signInMode()
+  const password = mode === "password"
   const rows: Row[] = [
     { name: "Opened at", value: <>{originOf(from)}<span className={connection === "open" ? "block text-warning" : "block text-muted-foreground"}>{CONNECTION[connection]}. <Link href="/connection" className="whitespace-nowrap text-link hover:underline">Ways to connect</Link></span></> },
     { name: "Answers", value: own ? "This computer, and what runs on it (Tailscale, a reverse proxy)" : address === "0.0.0.0" ? "Every device on your network" : `At ${address}`, how: own ? "To answer your whole network, without encryption:" : "To answer only this computer:", line: setting("address", own ? "0.0.0.0" : "127.0.0.1") },
@@ -45,11 +47,12 @@ export default async function ServerAdminPage() {
   return (
     <>
       <SectionTitle title="Server"><HintRows rows={[
-        { mark: <MousePointerClick />, term: "Time zone", text: "changes here, at once" },
+        { mark: <MousePointerClick />, term: mode === "authentik" ? "Time zone and Authentik" : "Time zone", text: mode === "authentik" ? "change here, at once" : "changes here, at once" },
         { mark: <FileCog />, term: "The rest", text: "is set in a file on the server, because it decides how the app starts" },
       ]} /></SectionTitle>
       <div className="grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-8">
         <ZoneForm zone={zone} zones={[...new Set(["UTC", ...Intl.supportedValuesOf("timeZone"), zone])].sort()} />
+        {mode === "authentik" ? <AuthentikForm signOut={signOut} /> : null}
         <section aria-labelledby="runs">
           <h3 id="runs" className="text-sm font-semibold">How it runs</h3>
           <p className="mt-1 text-sm text-muted-foreground">To change one, write its line in <code className="rounded bg-muted px-1 py-0.5 text-xs">{install.settings}</code> {install.where}, then run <code className="rounded bg-muted px-1 py-0.5 text-xs">{install.apply}</code> there.</p>

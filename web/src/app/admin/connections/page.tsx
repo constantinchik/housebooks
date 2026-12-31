@@ -15,7 +15,7 @@ import { SectionTitle } from "@/app/settings/section"
 
 export const dynamic = "force-dynamic"
 
-export type HouseholdValues = { timezone: string; prices: "on" | "off"; ai_model: string | null; ai_small_model: string | null }
+export type HouseholdValues = { timezone: string; prices: "on" | "off"; ai_model: string | null; ai_small_model: string | null; authentik_sign_out: "on" | "off" }
 
 export default async function ConnectionsAdminPage() {
   if (!(await readMe()).admin) notFound()

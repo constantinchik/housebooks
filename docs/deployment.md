@@ -40,7 +40,7 @@ A proxy must keep the `Host` header and send `X-Forwarded-Proto`; Caddy and Tail
 
 ### Use Authentik
 1. Create a proxy provider for one application (forward auth), with the user's UUID as its subject. Save its client secret in a file only you can read: `data/secrets/web/authentik_client_secret`, or the file named in `AUTHENTIK_CLIENT_SECRET_PATH`.
-2. Have the reverse proxy use Authentik forward auth and pass the `X-authentik-jwt` header on to the app. It must also send `/outpost.goauthentik.io/*` on the app's address to Authentik: signing in and out go there.
+2. Have the reverse proxy use Authentik forward auth and pass the `X-authentik-jwt` header on to the app. It must also send `/outpost.goauthentik.io/*` on the app's address to Authentik: signing in and out go there. `AUTHENTIK_ISSUER` must start with the address people open Authentik at: **Sign out of Authentik too** (Admin → Server) leads there.
 3. Set `AUTHENTIK_ISSUER`, `AUTHENTIK_AUDIENCE`, the names the app is opened by (`HOUSEBOOKS_HOSTS` / `FINANCE_ALLOWED_HOSTS`) and `HOUSEBOOKS_AUTH=authentik` / `FINANCE_AUTH=authentik`, and apply them.
 4. Link yourself: `finance networth person-set P0001 --name "Your name" --sub <your-authentik-user-uuid>`
 

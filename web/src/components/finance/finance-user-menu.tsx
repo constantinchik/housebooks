@@ -12,7 +12,7 @@ import { SignOutDialog } from "./sign-in/sign-out"
 
 const menuItem = "flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-2.5 text-sm outline-none focus:bg-accent focus:text-accent-foreground"
 
-export function FinanceUserMenu({ signIn, name, admin, waiting, backupWarning, gmailWarning }: { /** How people sign in; with "off" there is nothing to sign out of. */ signIn: AuthConfig["mode"]; name: string; admin: boolean; waiting: number; backupWarning: string | null; gmailWarning: string | null }) {
+export function FinanceUserMenu({ signIn, signOutEverything, name, admin, waiting, backupWarning, gmailWarning }: { /** How people sign in; with "off" there is nothing to sign out of. */ signIn: AuthConfig["mode"]; /** Sign out ends the Authentik session too. */ signOutEverything: boolean; name: string; admin: boolean; waiting: number; backupWarning: string | null; gmailWarning: string | null }) {
   const pathname = usePathname() ?? ""
   const { isMobile, open, setOpenMobile } = useSidebar()
   const [drawer, setDrawer] = useState<HTMLElement | null>(null)
@@ -79,7 +79,7 @@ export function FinanceUserMenu({ signIn, name, admin, waiting, backupWarning, g
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
       {/* Outside the menu, which closes when the question opens. */}
-      {canSignOut ? <SignOutDialog password={signIn === "password"} open={leaving} onOpenChange={setLeaving} /> : null}
+      {canSignOut ? <SignOutDialog password={signIn === "password"} everything={signOutEverything} open={leaving} onOpenChange={setLeaving} /> : null}
     </>
   )
 }

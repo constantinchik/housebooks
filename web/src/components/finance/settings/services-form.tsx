@@ -13,6 +13,7 @@ import { readClientFile } from "@/lib/finance/google-client-file"
 import { ChatgptCard, type AiStatus, type Models } from "./chatgpt-card"
 import { DisconnectButton } from "./disconnect-button"
 import { Field, Status, useSaved } from "./form-bits"
+import { SwitchCard } from "./switch-card"
 import { CheckButton, OnFor, Out, ServiceCard, Steps } from "./service-parts"
 
 const CONSOLE = "https://console.cloud.google.com"
@@ -113,25 +114,10 @@ function GmailCard({ ready, own, people }: { ready: boolean; own: "connected" | 
 }
 
 function PricesCard({ on }: { on: boolean }) {
-  const [shown, setShown] = useState(on)
-  const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
   return (
-    <section className="rounded-lg border p-4">
-      <div className="flex items-center justify-between gap-3">
-        <h4 className="flex items-center gap-2 font-semibold"><ChartLine className="size-5 shrink-0 text-link" aria-hidden /><label htmlFor="live-prices">Live prices</label></h4>
-        <Switch id="live-prices" checked={shown} disabled={pending} onCheckedChange={(next) => {
-          setShown(next)
-          setError(undefined)
-          start(async () => {
-            const result = await saveHousehold({ prices: next })
-            if (result.error) { setShown(!next); setError(result.error) }
-          })
-        }} />
-      </div>
-      <p className="mt-1 text-sm text-muted-foreground">XEQT, Bitcoin, Ether and the US dollar, from Yahoo Finance, Kraken and the Bank of Canada. They are asked for these four prices only and learn nothing about you. Off: the last prices stay.</p>
-      {error ? <p className="mt-2 text-sm text-destructive" role="alert">{error}</p> : null}
-    </section>
+    <SwitchCard id="live-prices" icon={ChartLine} title="Live prices" on={on} save={(next) => saveHousehold({ prices: next })}>
+      XEQT, Bitcoin, Ether and the US dollar, from Yahoo Finance, Kraken and the Bank of Canada. They are asked for these four prices only and learn nothing about you. Off: the last prices stay.
+    </SwitchCard>
   )
 }
 

@@ -101,6 +101,12 @@ export function authConfigFromEnv(env: Env = process.env, readSecret: (file: str
   }
 }
 
+/** Where Authentik ends a person's whole session, and with it this app's. The issuer is under Authentik's own address. */
+export function authentikSignOutUrl(issuer: string): string {
+  const at = issuer.indexOf("/application/o/")
+  return `${at < 0 ? new URL(issuer).origin : issuer.slice(0, at)}/flows/-/default/invalidation/`
+}
+
 export function hostAllowed(headers: Headers, config: AuthConfig): boolean {
   if (config.mode === "off" || (config.mode === "password" && !config.allowedHosts.length)) return true
   const host = headers.get("host")?.trim().toLowerCase()

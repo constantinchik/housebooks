@@ -48,6 +48,11 @@ export const readMe = cache(async (): Promise<Me> => {
   return { ...me, backupWarning: me.admin ? backupWarning(await readBackupStatus()) : null }
 })
 
+/** Whether Sign out also ends the Authentik session (Admin → Server). */
+export async function readAuthentikSignOut(db: Db): Promise<boolean> {
+  return (await db.prepare("SELECT value FROM household_settings WHERE key = 'authentik_sign_out'").get())?.value === "on"
+}
+
 export async function readAdminPeople(db: Db): Promise<AdminPerson[]> {
   return (await db.prepare("SELECT * FROM finance_admin_people()").all()).map((r) => ({
     id: String(r.id), name: String(r.display_name), username: r.username ? String(r.username) : null, linked: Boolean(r.linked), admin: r.is_admin === 1,
