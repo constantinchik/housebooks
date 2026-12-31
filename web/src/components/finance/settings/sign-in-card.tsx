@@ -5,7 +5,7 @@ import { LogOut } from "lucide-react"
 import { changePassword, signOutOthers } from "@/app/sign-in/actions"
 import { ConfirmAction } from "@/components/finance/confirm-action"
 import { MIN_PASSWORD, PasswordInput } from "@/components/finance/sign-in/forms"
-import { signOut } from "@/components/finance/sign-in/sign-out"
+import { SignOutDialog } from "@/components/finance/sign-in/sign-out"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Field, Status, useSaved } from "./form-bits"
@@ -46,7 +46,7 @@ export function SignInCard({ username }: { username: string }) {
           title="Sign out your other devices?" confirm="Sign out" trigger={<Button variant="outline" size="sm">Sign out other devices</Button>}>
           Everywhere except here, you&rsquo;ll need your password again.
         </ConfirmAction>
-        <Button variant="outline" size="sm" onClick={signOut}><LogOut aria-hidden />Sign out</Button>
+        <SignOutDialog password trigger={<Button variant="outline" size="sm"><LogOut aria-hidden />Sign out</Button>} />
       </div>
       {done ? <p className="mt-3 text-sm text-muted-foreground" role="status">{done}</p> : null}
     </section>

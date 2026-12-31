@@ -18,7 +18,7 @@ import { PageFrame } from "@/components/layout/page/page-frame"
 import { ledgerUpdatedAt, withLedger } from "@/lib/finance/ledger"
 import { currentView, HOUSEHOLD } from "@/lib/finance/person-view"
 import { viewerPerson, visiblePeople, type Person } from "@/lib/finance/scope"
-import { currentViewer, passwordSignIn, signedOut } from "@/lib/finance/session"
+import { currentViewer, signInMode, signedOut } from "@/lib/finance/session"
 import { readMe, type Me } from "@/lib/finance/household"
 import { readBrandSettings } from "@/lib/finance/brand-settings"
 import type { BrandSetting } from "@/lib/finance/brands"
@@ -81,7 +81,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </div></Tip> : null}
           <ConnectionSidebarNotice />
-          <FinanceUserMenu password={passwordSignIn()} name={people[0]?.name ?? "Your account"} admin={me?.admin ?? false} waiting={me?.waiting ?? 0} backupWarning={me?.backupWarning ?? null} gmailWarning={me?.gmailWarning ?? null} />
+          <FinanceUserMenu signIn={signInMode()} name={people[0]?.name ?? "Your account"} admin={me?.admin ?? false} waiting={me?.waiting ?? 0} backupWarning={me?.backupWarning ?? null} gmailWarning={me?.gmailWarning ?? null} />
         </SidebarFooter>
       </Sidebar>
       <div className="sidebar-main flex min-w-0 flex-1 flex-col">

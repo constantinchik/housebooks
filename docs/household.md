@@ -20,7 +20,7 @@
 - Only hashes are stored: scrypt for passwords, SHA-256 for the random session tokens and codes. `finance_web` can't read passwords or sessions. A restored backup keeps passwords and signs everyone out.
 - Whoever holds a link can sign in as that person. The admin makes these links, so the household trusts its admin; using one signs the person's other devices out, and they notice that their old password stopped working.
 
-**`authentik`**: the Authentik user id is `people.authentik_sub`; an unknown one sees only **Ask to join**.
+**`authentik`**: the Authentik user id is `people.authentik_sub`; an unknown one sees only **Ask to join**. **Sign out** goes to Authentik's own page for it. That ends the session for this app; whether it also ends the person's Authentik session is the provider's invalidation flow. While that session lasts, the app opens again without asking.
 
 Both can be linked to the same person, so changing the setting keeps everyone's data. A password sign-in has the subject `login:<person id>`; Authentik ids that look like that are refused.
 

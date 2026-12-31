@@ -29,9 +29,14 @@ export async function currentUser(): Promise<CurrentUser> {
   return { subject, name }
 }
 
+/** How people sign in: with a password, through Authentik, or not at all (local dev only). */
+export function signInMode(): AuthConfig["mode"] {
+  return gateConfig().mode
+}
+
 /** Whether people sign in here with a password, rather than through Authentik. */
 export function passwordSignIn(): boolean {
-  return gateConfig().mode === "password"
+  return signInMode() === "password"
 }
 
 /** A page anyone may open (sign-in, an invite, the connection guide), seen by someone who isn't signed in. */
