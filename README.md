@@ -22,7 +22,7 @@ Drop in bank statements. See where the money goes, what you own, and what needs 
 
 ## What it does
 
-**Reads your statements.** Upload PDFs or CSVs, all at once if you like. Each file finds its account, and its rows must add up to the printed balances before anything is imported. You confirm every import.
+**Reads statements from any bank.** Upload PDFs or CSVs, all at once if you like. With your ChatGPT plan connected, AI reads layouts it has never seen and asks you when it gets stuck. Each file finds its account, and its rows must add up to the balances it prints; if it prints none, you are told to compare. You confirm every import, and if something is wrong afterwards, say so in your own words and it is corrected.
 
 **Sorts your spending.** Your own rules come first, then what you decided for the same shop before. If something is still unclear, it asks you once and can remember the answer. AI help is optional.
 
@@ -49,24 +49,26 @@ Drop in bank statements. See where the money goes, what you own, and what needs 
 
 ### Made in Canada, for now
 
-The author lives in Canada, so that is what works best today:
+Banks are no longer the limit, but money is: the author lives in Canada, and the app still counts in Canadian dollars.
 
 | | Today |
 |---|---|
-| Banks read without AI | Mostly Canadian ones, listed below |
+| Banks | Any with AI on; without it, CSV files and the PDFs of a few Canadian banks, listed below |
 | Registered accounts | TFSA, FHSA and RRSP, with Canadian contribution rules |
-| Currencies | Every uploaded statement is counted in Canadian dollars. Balances can also be in US dollars. |
+| Currencies | Statements in Canadian dollars only: AI refuses others, and a CSV is always counted as Canadian dollars. Bitcoin and Ether are kept as coins. Balances you enter can also be in US dollars. |
 | Live prices | XEQT, Bitcoin, Ether and the US dollar rate |
 | Email | Gmail only |
 | Language | English |
 
-None of this is meant to stay that way. If you live elsewhere, **you are welcome to make it fit your country**, for yourself or for everyone: a reader for your bank, your country's accounts and rules, another currency, a translation. [What to change where](docs/adapting.md) shows the places. Categories, receipts, things, trips and sharing don't depend on the country.
+None of this is meant to stay that way. If you live elsewhere, **you are welcome to make it fit your country**, for yourself or for everyone: another currency first of all, your country's accounts and rules, a translation. [What to change where](docs/adapting.md) shows the places. Categories, receipts, things, trips and sharing don't depend on the country.
 
 ### Which statements it reads
 
-| Built in, no AI | Everything else |
+| Without AI | With AI |
 |---|---|
-| CIBC and RBC bank accounts, CIBC Visa, RBC and Walmart Mastercard, Shakepay card and wallet (PDF); Amex and Wealthsimple (CSV) | Other CSVs: say once which column is which.<br>PDFs and scans from any other bank: read by AI with your ChatGPT plan if you turn it on, and checked against the printed balances. |
+| PDFs from CIBC and RBC (bank accounts, CIBC Visa, RBC Mastercard), Walmart Mastercard, and Shakepay card and wallet<br>CSVs from Amex and Wealthsimple; for any other CSV, say once which column is which | PDFs and scans from any other bank<br>A bank on the left that changes its layout |
+
+The built-in readers are a shortcut: instant, and reading a file with them sends nothing out. New banks don't need one.
 
 ## Try it in a few minutes
 
