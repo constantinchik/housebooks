@@ -5,7 +5,7 @@
 
 1. **Read:** a built-in parser. If none fits and AI parsing is on, the AI reads the text, or page pictures of a scan. Long account and card numbers are masked in the text first.
 2. **Find the account** (`identify.py`), strongest first: the last four digits, a balance that runs on from the neighbouring statement, the account's usual columns, the only account of that kind at that bank. Anything contradictory asks.
-3. **Check:** the rows must add up to the printed balances. The AI gets one retry with the exact gap; nothing is adjusted to fit.
+3. **Check:** the rows must add up to the printed balances. The AI gets one retry with the exact gap; nothing is adjusted to fit. Reading a file again drops the AI's version once a built-in parser can read it.
 4. **Sort:** rules, merchants seen before, Jev, then the AI. The rest becomes questions, one per merchant.
 5. **The person confirms.** Only then is anything imported.
 

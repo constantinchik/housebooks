@@ -172,6 +172,20 @@ class Finding(Pipeline):
         self.assertEqual((first['status'], second['status']), ('problem', 'ready'))
         self.assertEqual(self.shown(first['id'])[0]['status'], 'ready')  # it was only waiting for the other one
 
+    def test_a_statement_the_ai_read_is_read_by_its_parser_once_that_can(self):
+        self.allow()
+        card_account, wallet_account = self.account('Card', 'Shakepay', 'PREPAID_CARD'), self.account('Wallet', 'Shakepay', 'CRYPTO')
+        card_upload = self.add('card.pdf', self.pdf(card()))
+        with patch('finance.statements.identify.inspect_pdf', return_value=({'bank': 'Shakepay', 'endings': []}, False)):  # a layout nobody knows yet
+            found = self.add('wallet.pdf', self.pdf(wallet()))
+            self.work(FakeAi(reading(bank='Shakepay', account_kind='investment', account_ending='')))
+            self.assertEqual(self.shown(found['id'])[0]['status'], 'needs_account')
+            self.assertIn('proposal', self.shown(found['id'])[0])
+        again = self.call('sub-sam', '/uploads/read', id=found['id'])
+        self.assertEqual((again['status'], again['account_id'], again['format'], again['with_upload']), ('ready', wallet_account, 'Shakepay wallet', card_upload['id']))
+        self.assertNotIn('proposal', again)
+        self.assertEqual(self.shown(card_upload['id'])[0]['status'], 'ready')
+
     def test_a_prepaid_card_set_up_as_a_credit_card_is_still_found(self):
         found = self.add('card.pdf', self.pdf(card())) if self.account('Card', 'Shakepay', 'CARD') else None
         self.assertEqual((found['account_id'], found['matched']), ('shakepay-card', 'your only Shakepay prepaid card'))
