@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Prepare or remove a linked git worktree, so several changes can be made at once without sharing a folder.
-# Usage: scripts/worktree.sh setup   copy .venv and node_modules from the main checkout, start from dev
+# Usage: scripts/worktree.sh setup   copy .venv and node_modules from the main checkout, start from main
 #        scripts/worktree.sh slim    remove its test databases and the web build
-#        scripts/worktree.sh clean   slim, then remove the worktree and branch once all of it is in dev
+#        scripts/worktree.sh clean   slim, then remove the worktree and branch once all of it is in main
 set -euo pipefail
 cd "$(dirname "$0")/.."
 HERE="$(pwd -P)"
@@ -31,7 +31,8 @@ setup() {
         [[ -L "$file" ]] || FROM="$MAIN" TO="$HERE" perl -pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/g' "$file"
       done
   done
-  if git show-ref --verify --quiet refs/heads/dev && [[ -z "$(git status --porcelain)" ]]; then git rebase --quiet dev; fi
+  git fetch --quiet origin || true
+  if git show-ref --verify --quiet refs/remotes/origin/main && [[ -z "$(git status --porcelain)" ]]; then git rebase --quiet origin/main; fi
   printf 'Ready: %s\n' "$HERE"
 }
 
@@ -43,18 +44,22 @@ slim() {
 }
 
 clean() {
-  local branch
+  local branch holder
+  # The merge can settle the thread, and so call this, while ship.sh still deploys from here.
+  holder="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)/ship.holder"
+  while [[ "$(cat "$holder" 2>/dev/null)" == "$HERE (pid "* ]] && kill -0 "$(sed 's/.*(pid \([0-9]*\).*/\1/' "$holder")" 2>/dev/null; do sleep 2; done
   slim
   branch="$(git symbolic-ref --quiet --short HEAD || true)"
   if [[ -n "$(git status --porcelain)" ]]; then
     printf 'Kept %s: uncommitted changes\n' "$HERE" >&2; git status --short >&2; exit 1
   fi
-  if ! git merge-base --is-ancestor HEAD dev; then
-    printf 'Kept %s: not in dev yet\n' "$HERE" >&2; git log --oneline dev..HEAD >&2; exit 1
+  git fetch --quiet origin || true
+  if ! git merge-base --is-ancestor HEAD origin/main; then
+    printf 'Kept %s: not in main yet\n' "$HERE" >&2; git log --oneline origin/main..HEAD >&2; exit 1
   fi
   cd "$MAIN"
   git worktree remove "$HERE"
-  case "$branch" in ''|dev|main) ;; *) git branch --quiet -D "$branch" ;; esac  # -D: the check above is the real one
+  case "$branch" in ''|main) ;; *) git branch --quiet -D "$branch" ;; esac  # -D: the check above is the real one
   printf 'Removed %s\n' "$HERE"
 }
 

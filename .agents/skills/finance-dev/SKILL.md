@@ -5,14 +5,14 @@ description: Use when changing or testing this repo's code (finance/, web/, ai/,
 # Change the finance code
 
 ## Start (the owner's agents)
-Change code in your own worktree, never in the main checkout: it stays on `dev` and is what gets deployed. `git rev-parse --git-dir` ending in `.git/worktrees/…` means you are in one. Otherwise, before the first edit, move with `t3_worktree_handoff` (`baseRef: dev`, and a `continuationPrompt`), or run `git worktree add -b <branch> <folder> dev` and then `scripts/worktree.sh setup` there. Questions and ledger work need no worktree.
+Change code in your own worktree, never in the main checkout: it stays on `main` and is what gets deployed. `git rev-parse --git-dir` ending in `.git/worktrees/…` means you are in one. Otherwise, before the first edit, move with `t3_worktree_handoff` (`baseRef: origin/main`, and a `continuationPrompt`), or run `git worktree add -b <branch> <folder> origin/main` and then `scripts/worktree.sh setup` there. Questions and ledger work need no worktree.
 
 - `setup` copies `.venv` and `web/node_modules` from the main checkout; on macOS the copy takes almost no space. If your change touches dependencies, run the installs below in your worktree.
 - Each worktree has its own test database. `scripts/demo.sh <port>` needs a port nobody uses.
 - `scripts/finance` reaches the same live ledger from any worktree.
 - Don't ask other agents who edits what. Overlaps show up in the rebase when you ship.
 
-When the thread is settled, `scripts/worktree.sh clean` removes the worktree if all of it is in `dev`, and otherwise keeps it and says why.
+When the thread is settled, `scripts/worktree.sh clean` removes the worktree if all of it is in `main`, and otherwise keeps it and says why.
 
 ## Setup
 ```sh
@@ -66,18 +66,17 @@ Add `npm run build` for UI changes, and follow `finance-ui`. Each suite starts b
 GitHub runs the same checks on every pull request and on `main` (`.github/workflows/checks.yml`).
 
 ## Ship
-The repository is public: a pushed commit can be read by anyone, and stays readable after a later commit or a force-push removes it. `main` only receives `dev`.
+The repository is public: a pushed commit can be read by anyone, and stays readable after a later commit or a force-push removes it. `main` is the only lasting branch: it changes through pull requests, and the owner's server runs it. Releases are version tags.
 
-**Contributors** (anyone but the owner, and their agents): work on a branch in your own fork, started from `dev`, and open the pull request into `dev`, as in [CONTRIBUTING.md](../../../CONTRIBUTING.md). Steps 2 and 3 hold for your branch too.
+**Contributors** (anyone but the owner, and their agents): work on a branch in your own fork, started from `main`, and open the pull request into `main`, as in [CONTRIBUTING.md](../../../CONTRIBUTING.md). Steps 2 and 3 hold for your branch too.
 
 **The owner and the owner's agents:**
 
-1. Commit on your worktree's branch. That branch is not pushed; `dev` is.
-2. **Read everything a push would publish:** `scripts/ship.sh review` rebases on `dev` and prints each unpushed commit, not only the end result, other sessions' commits too.
-   Look for names, employers, places, trips, purchases, real amounts and dates, account ids, emails, private hosts and paths, secrets; also in commit messages, author lines, file names. Open every new or changed picture and binary file.
+1. Commit on your worktree's branch. Write the pull request in a file outside the repo: title on the first line, then what changed and how it was checked.
+2. **Read everything that would be published:** `scripts/ship.sh review <file>` rebases on `main` and prints each unpushed commit, not only the end result, then the branch name and the pull request.
+   Look for names, employers, places, trips, purchases, real amounts and dates, account ids, emails, private hosts and paths, secrets; also in commit messages, author lines, file names. Open every new or changed picture and binary file. The branch name stays in the merge commit: if it says too much, `git branch -m` a neutral one.
 3. A finding is fixed in the commit that added it, by rewriting the unpushed commits; a later commit that removes it still publishes it. If you are unsure about something, don't push: ask the person you work for. If it was already pushed, tell them at once.
-4. `scripts/ship.sh`, in the background: it waits its turn, rebases, runs all checks, builds, pushes `dev` and deploys. It stops before the push if a commit differs from what you reviewed (someone shipped first and you resolved a conflict, or you changed something): review again, then rerun it. Rerunning is always safe.
-5. Open a pull request from `dev` to `main` that says what changed and how it was checked. If one is open, the push joined it: update its description. Its title, text and pictures are public too, so the same rule holds.
-6. The owner decides when it is merged. Use a merge commit: squashing or rebasing makes `dev` and `main` drift apart. Never delete `dev`.
+4. `scripts/ship.sh`, in the background: it waits its turn, rebases, runs all checks, builds, opens the pull request, merges it and deploys. Nobody has to say "merge" first. It stops before the push if a commit differs from what you reviewed (someone shipped first and you resolved a conflict, or you changed something): review again, then rerun it. Rerunning is always safe.
+5. Add screenshots you already have to the merged pull request (`gh pr edit <number> --attach`), of invented data only.
 
-A contributor's pull request goes into `dev`, when the owner decides. Review it for personal data as well; if it targets `main`, change its base to `dev`.
+A contributor's pull request is merged when the owner decides; review it for personal data as well. Use a merge commit. To deploy it, run `scripts/ship.sh` from a worktree with no commits of its own.
