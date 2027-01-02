@@ -4,6 +4,16 @@ description: Use when changing or testing this repo's code (finance/, web/, ai/,
 ---
 # Change the finance code
 
+## Start (the owner's agents)
+Change code in your own worktree, never in the main checkout: it stays on `dev` and is what gets deployed. `git rev-parse --git-dir` ending in `.git/worktrees/…` means you are in one. Otherwise, before the first edit, move with `t3_worktree_handoff` (`baseRef: dev`, and a `continuationPrompt`), or run `git worktree add -b <branch> <folder> dev` and then `scripts/worktree.sh setup` there. Questions and ledger work need no worktree.
+
+- `setup` copies `.venv` and `web/node_modules` from the main checkout; on macOS the copy takes almost no space. If your change touches dependencies, run the installs below in your worktree.
+- Each worktree has its own test database. `scripts/demo.sh <port>` needs a port nobody uses.
+- `scripts/finance` reaches the same live ledger from any worktree.
+- Don't ask other agents who edits what. Overlaps show up in the rebase when you ship.
+
+When the thread is settled, `scripts/worktree.sh clean` removes the worktree if all of it is in `dev`, and otherwise keeps it and says why.
+
 ## Setup
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -e '.[export,documents,google]'
@@ -36,7 +46,7 @@ A new web action is a route in `server/routes.py`, listed in `commands/api.py`. 
 - **Signing in** works two ways (`FINANCE_AUTH`, docs/household.md): new code asks `currentViewer()` and never reads an Authentik header or a cookie itself. A Server Action checks the viewer itself: signed-out visitors can reach it through the open pages listed in `web/src/proxy.ts`.
 - The app may run over plain HTTP: no browser feature that needs HTTPS without a fallback, and cookies are `Secure` only when `isHttps()`.
 - **One writer.** Only finance-api (`finance/`) writes the ledger. `web/` reads as `finance_web` and sends changes to finance-api.
-- **Schema:** add a numbered migration at the end of `MIGRATIONS` in `finance/ledger/schema.py`; never edit one that has shipped. finance-api backs up, then upgrades at start. A new table with a person's data needs a row-level security policy and a case in `tests/test_isolation.py`.
+- **Schema:** add a numbered migration at the end of `MIGRATIONS` in `finance/ledger/schema.py`; never edit one that has shipped. If another branch took your number first, take the next one. finance-api backs up, then upgrades at start. A new table with a person's data needs a row-level security policy and a case in `tests/test_isolation.py`.
 - **Money is exact:** signed integer minor units, never floats. Unsupported currency or precision is refused.
 - **Evidence is immutable:** source files, raw rows, provenance, import receipts. Corrections are new rows with a reason. Public ids (T/R/I/L…) never change.
 - **Decisions of a person win** over rules, and both win over AI. Retried imports never reset them.
@@ -51,7 +61,7 @@ A new web action is a route in `server/routes.py`, listed in `commands/api.py`. 
 scripts/test.sh                                              # Python; pass -k <word> for a part
 (cd web && npm run typecheck && npm run lint && npm test)    # needs the .venv too
 ```
-Add `npm run build` for UI changes, and follow `finance-ui`. Each suite starts by dropping every test database, so never run both on one server at once. To run them together, give one its own (remove that container afterwards): `FINANCE_TEST_PG_NAME=finance-test-pg-web FINANCE_TEST_PG_PORT=55433 npm test`.
+Add `npm run build` for UI changes, and follow `finance-ui`. Each suite starts by dropping every test database, so never run both on one server at once. To run them together, give one its own (remove that container afterwards): `FINANCE_TEST_PG_NAME=finance-test-pg-web npm test`. Worktrees never share one. Before shipping, run the parts you touched: `ship.sh` runs everything.
 
 GitHub runs the same checks on every pull request and on `main` (`.github/workflows/checks.yml`).
 
@@ -62,12 +72,12 @@ The repository is public: a pushed commit can be read by anyone, and stays reada
 
 **The owner and the owner's agents:**
 
-1. Commit on `dev`, never on `main`. First bring in merged contributions: `git fetch && git merge origin/dev && git merge origin/main`.
-2. **Before every push, read everything it would publish**, each commit and not only the end result, other sessions' commits too:
-   `git log -p --diff-merges=remerge --format=fuller HEAD --not --remotes`
+1. Commit on your worktree's branch. That branch is not pushed; `dev` is.
+2. **Read everything a push would publish:** `scripts/ship.sh review` rebases on `dev` and prints each unpushed commit, not only the end result, other sessions' commits too.
    Look for names, employers, places, trips, purchases, real amounts and dates, account ids, emails, private hosts and paths, secrets; also in commit messages, author lines, file names. Open every new or changed picture and binary file.
 3. A finding is fixed in the commit that added it, by rewriting the unpushed commits; a later commit that removes it still publishes it. If you are unsure about something, don't push: ask the person you work for. If it was already pushed, tell them at once.
-4. `git push origin dev`, then open a pull request from `dev` to `main` that says what changed and how it was checked. If one is open, the push joins it: update its description. Its title, text and pictures are public too, so the same rule holds.
-5. The owner decides when it is merged. Use a merge commit: squashing or rebasing makes `dev` and `main` drift apart. Never delete `dev`.
+4. `scripts/ship.sh`, in the background: it waits its turn, rebases, runs all checks, builds, pushes `dev` and deploys. It stops before the push if a commit differs from what you reviewed (someone shipped first and you resolved a conflict, or you changed something): review again, then rerun it. Rerunning is always safe.
+5. Open a pull request from `dev` to `main` that says what changed and how it was checked. If one is open, the push joined it: update its description. Its title, text and pictures are public too, so the same rule holds.
+6. The owner decides when it is merged. Use a merge commit: squashing or rebasing makes `dev` and `main` drift apart. Never delete `dev`.
 
 A contributor's pull request goes into `dev`, when the owner decides. Review it for personal data as well; if it targets `main`, change its base to `dev`.

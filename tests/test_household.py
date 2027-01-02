@@ -334,6 +334,11 @@ class SettingsTests(Household):
             with self.assertRaises(ValueError):
                 balance(plan, amount, currency)
 
+    def test_each_migration_has_the_next_number(self):
+        # Two branches can each add the same number; the one merged later takes the next.
+        from finance.ledger.schema import BASELINE_VERSION, MIGRATIONS
+        self.assertEqual([v for v, _ in MIGRATIONS], list(range(BASELINE_VERSION + 1, BASELINE_VERSION + 1 + len(MIGRATIONS))))
+
     def test_starting_on_an_older_ledger_backs_it_up_and_upgrades_it(self):
         from finance.ledger.schema import BASELINE_VERSION, LATEST_VERSION, MIGRATIONS, SCHEMA_ONLY, _SEED
         old = pg.resolve(self.root / 'old', create=True, empty=True)
