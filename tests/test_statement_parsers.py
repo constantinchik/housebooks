@@ -229,6 +229,49 @@ class NativeStatements(unittest.TestCase):
             if w[4]=='(EST)':w[4]='(UNKNOWN)'
         with self.assertRaisesRegex(ParseError,'timezone'):parse_pages(pages,'shakepay-wallet')
 
+    def test_shakepay_et_and_asset_quote_crossing_amount_gutter(self):
+        pages=wallet()
+        card_pages=card()
+        for page in pages+card_pages:
+            for word in page['words']:
+                if word[4]=='(EST)':word[4]='(ET)'
+        # Synthetic purchase description: x0 is in prose, but x1 crosses
+        # the parser's amount gutter. The actual native amount is in Credit.
+        row=pages[-1]['words']
+        row.extend([[208,210,216,219,'@'],[254,210,315,219,'CA$100,000.00']])
+        wallet_doc=parse_pages(pages,'shakepay-wallet')
+        card_doc=parse_pages(card_pages,'shakepay-card')
+        event=next(e for e in wallet_doc.assets if e.description=='Bought @ CA$100,000.00')
+        self.assertEqual(event.quantity_units,2)
+        self.assertFalse(event.evidence['source_cells']['debit'])
+        self.assertEqual(event.evidence['timezone_label'],'ET')
+        self.assertTrue(all(f.evidence['timezone_label']=='ET' for f in card_doc.flows))
+
+        # An actual second native quantity still fails closed.
+        row.append([320,210,350,219,'-0.00000001'])
+        with self.assertRaisesRegex(ParseError,'exactly one debit or credit'):
+            parse_pages(pages,'shakepay-wallet')
+
+    def test_shakepay_cash_received_from_a_person(self):
+        from finance.statements.batch import policy
+        from statement_fixtures import Pages,shake_row
+        def received(debit,credit,balance):
+            pages=wallet()
+            for w in pages[0]['words']:  # the received cash raises the month's credits and closing balance
+                if w[1]==180 and w[4]=='2.00':w[4]='7.00'
+                elif w[4]=='86.00':w[4]='91.00'
+            cad=pages[1]
+            cad['words']=[w for w in cad['words'] if w[1]<360]
+            p=Pages().page()
+            shake_row(p,360,'Receive cash via Shakepay','@friend',debit,credit,balance=balance)
+            shake_row(p,410,'Closing balance','',None,None,balance='91.00',snapshot=True)
+            cad['words']+=p.pages[0]['words']
+            return pages
+        row=parse_pages(received(None,'+5.00','91.00'),'shakepay-wallet').flows[-1]
+        self.assertEqual((row.source_type,row.description,row.signed),('Receive cash via Shakepay','@friend',-500))
+        self.assertEqual(policy({},row,'wallet','shakepay-wallet')[0],'spending')
+        with self.assertRaises(ParseError):parse_pages(received('-5.00',None,'81.00'),'shakepay-wallet')
+
     def test_cibc_new_header_resets_old_row_and_interest_subtotal_is_control(self):
         from statement_fixtures import Pages
         # Nonzero explicit interest, with only its summary dated at close when no dated row exists.

@@ -19,7 +19,7 @@ from .wealthsimple import FORMAT as WEALTHSIMPLE, parse_wealthsimple
 from .pdf import parse_pdf, VERSION, FORMATS
 from .rows import FORMAT as ROWS, parse_rows
 from .model import quantity
-from .shakepay import funding_basis
+from .shakepay import RECEIVED, funding_basis
 
 
 def description_key(text):return ' '.join(text.casefold().split())
@@ -57,7 +57,7 @@ def policy(config,row,account,format,*,paired_funding=False):
                 raise ParseError('Clipped wallet funding requires an explicitly reconciled card pair')
             kind='internal_transfer'
         elif typ in ('round up','buy bitcoin','buy ethereum'):kind='asset_acquisition'
-        elif 'card purchase' in typ:kind='spending'
+        elif 'card purchase' in typ or typ==RECEIVED:kind='spending'  # money from a person often pays back a shared cost; the person is asked
         elif typ=='interac e-transfer':kind='income' if row.credit else 'spending'
         else:raise ParseError('Unknown Shakepay financial movement; explicit supported grammar required')
     elif row.credit and typ=='deposit':kind='spending' if re.search(r'\brefund\b',desc) else 'income'

@@ -3,7 +3,7 @@ from .banks import parse_chequing, parse_credit, BANKS, CREDIT
 from .shakepay import parse_shakepay
 from .model import ParseError
 
-VERSION='native-statements-v7'
+VERSION='native-statements-v8'
 FORMATS=tuple(BANKS)+tuple(CREDIT)+('shakepay-card','shakepay-wallet')
 
 

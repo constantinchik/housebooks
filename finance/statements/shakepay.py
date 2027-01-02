@@ -6,6 +6,7 @@ from .ownership import validate_ownership
 
 FUNDING='transfer from shakepay inc. to shakepay financial inc. for'
 CLIPPED_FUNDING='transfer from shakepay inc. to shakepay financial'
+RECEIVED='receive cash via shakepay'  # from another person; the description is their @name
 
 
 def funding_basis(row,format):
@@ -134,7 +135,8 @@ def parse_shakepay(pages,format):
                 amount_min=words['debit'][0]-25
             elif wallet:
                 debit_max=(words['debit'][2]+words['credit'][2])/2
-                credit_max=words.get('market',[447])[0]-3;amount_min=words['debit'][0]-28
+                debit_x=words['debit'][0]
+                credit_max=words.get('market',[447])[0]-3;amount_min=debit_x-28
             else:
                 debit_max=words['credit'][0]-8;credit_max=600;amount_min=words['debit'][0]-30
             continue
@@ -146,7 +148,7 @@ def parse_shakepay(pages,format):
                 raise ParseError('Dated Shakepay money row outside a recognized table')
             continue
         timezone_text=line.crop(28,85).text
-        if re.fullmatch(r'\((?:EST|EDT)\)',timezone_text):timezone=timezone_text[1:-1];continue
+        if re.fullmatch(r'\((?:EST|EDT|ET)\)',timezone_text):timezone=timezone_text[1:-1];continue
         if re.match(r'^No account activity',text,re.I):
             if symbol=='USD':usd['sections'].append(line.evidence())
             active=False;last=None;continue
@@ -174,7 +176,19 @@ def parse_shakepay(pages,format):
                     closed_symbol=symbol;active=False;symbol=None;unknown_section=True
                 continue
             precision=2 if symbol in ('CAD','USD') else 8
-            candidates=numbers([w for w in line.words if amount_min<=w[2]<=(600 if symbol in ('CAD','USD') and wallet else credit_max)],precision)
+            amount_words=[w for w in line.words if amount_min<=w[2]<=(600 if symbol in ('CAD','USD') and wallet else credit_max)]
+            # A quoted CAD unit price can extend into the amount detection gutter
+            # in the native BTC/ETH table. Keep it as prose, not an asset debit.
+            if wallet and symbol in ('BTC','ETH') and source_type.casefold() in ('round up','buy bitcoin','buy ethereum'):
+                prose=line.crop(desc_x,amount_min).words
+                prefix=line.crop(desc_x,debit_x).words[:3]
+                if (len(prefix)==3 and [w[4].casefold() for w in prefix[:2]]==['bought','@']
+                        and amount_words and amount_words[0]==prefix[2]
+                        and re.fullmatch(r'CA\$(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}',prefix[2][4])
+                        and prefix[2][2]<debit_x):
+                    quote=amount_words.pop(0)
+                    if quote not in prose:description+=' '+quote[4]
+            candidates=numbers(amount_words,precision)
             cells={'debit':[],'credit':[],'balance':[]}
             for word,value,raw in candidates:
                 col='debit' if word[2]<=debit_max else 'credit' if word[2]<=credit_max else 'balance'
@@ -228,8 +242,9 @@ def parse_shakepay(pages,format):
         if funding_basis(flow,format)=='bottom_clipped_provider_caption':
             flow.evidence['truncation_basis']='Exact provider caption at observed bottom-row gutter (y738..742), with no printed time; requires reconciled card pair'
         typ=flow.source_type.lower()
-        if wallet and typ not in ('transfer','round up','buy bitcoin','interac e-transfer','buy ethereum'):
+        if wallet and typ not in ('transfer','round up','buy bitcoin','interac e-transfer','buy ethereum',RECEIVED):
             raise ParseError('Unknown wallet CAD transaction type')
+        if typ==RECEIVED and not flow.credit:raise ParseError('Received Shakepay cash must be a credit')
         if not wallet and typ not in ('transfer','card purchase','(refunded) card purchase'):
             raise ParseError('Unsupported active card section/type; additional controls required')
     for event in result.assets:
