@@ -1,4 +1,4 @@
-"""Live prices for the Net Worth page (keyless public sources), in the household's main currency.
+"""Live prices for the Net Worth page (keyless public sources), in every currency someone sees totals in.
 
 Requests carry only ticker symbols: nothing about the person, accounts or amounts.
 - BTC and ETH: Kraken public Ticker (latest) and OHLC (daily closes); through US dollars where Kraken has no pair.
@@ -6,6 +6,7 @@ Requests carry only ticker symbols: nothing about the person, accounts or amount
   many pairs don't exist directly. It is unofficial, so the Canadian dollar falls back to the Bank of Canada (Valet API) and the
   rest to the European Central Bank's daily rates (Frankfurter).
 - XEQT.TO (Yahoo), with Canadian registered accounts on.
+The first round after a start asks for ten years of rates, so that old spending can be converted at the rate of its day; later ones for a year.
 The job writes `quotes` (latest) and `prices` (daily closes) through LedgerDB as BTC-EUR, USD-EUR and so on; the web reads both.
 """
 from datetime import datetime, timedelta, timezone
@@ -49,8 +50,8 @@ def kraken(coin, money, get):
     return _quote(float(last), {_day(r[0]): float(r[4]) for r in rows[-400:]}, money, 'kraken')
 
 
-def yahoo(ticker, currency, get):
-    data = get(f'https://query1.finance.yahoo.com/v8/finance/chart/{quote(ticker)}?range=1y&interval=1d')
+def yahoo(ticker, currency, get, years=1):
+    data = get(f'https://query1.finance.yahoo.com/v8/finance/chart/{quote(ticker)}?range={years}y&interval=1d')
     result = data['chart']['result'][0]
     meta = result['meta']
     closes = {_day(t): float(c) for t, c in zip(result.get('timestamp') or [], result['indicators']['quote'][0]['close']) if c}
@@ -63,8 +64,8 @@ def bank_of_canada(get):
     return _quote(closes[max(closes)], closes, 'CAD', 'bank-of-canada')
 
 
-def central_bank(money, get):
-    since = (datetime.now(timezone.utc).date() - timedelta(days=60)).isoformat()
+def central_bank(money, get, years=1):
+    since = (datetime.now(timezone.utc).date() - timedelta(days=366 * years)).isoformat()
     data = get(f'https://api.frankfurter.dev/v1/{since}..?base=USD&symbols={money}')
     closes = {day: float(rates[money]) for day, rates in data['rates'].items()}
     return _quote(closes[max(closes)], closes, money, 'ecb')
@@ -85,11 +86,11 @@ def _tried(*ways):
     return problem
 
 
-def per_dollar(money, get):
+def per_dollar(money, get, years=1):
     """How much of a currency one US dollar is."""
     if money == 'USD':
         return _quote(1.0, {}, 'USD', 'fixed')
-    return _tried(lambda: yahoo(f'{money}=X', money, get), lambda: bank_of_canada(get) if money == 'CAD' else central_bank(money, get))
+    return _tried(lambda: yahoo(f'{money}=X', money, get, years), lambda: bank_of_canada(get) if money == 'CAD' and years == 1 else central_bank(money, get, years))
 
 
 def _combined(top, bottom, work, currency):
@@ -106,11 +107,26 @@ def _combined(top, bottom, work, currency):
     return _quote(work(top['price'], bottom['price']), closes, currency, source)
 
 
-def fetch_all(get=http_get, home='CAD', others=('USD',), funds=True):
-    """Returns {symbol: quote-or-error}, all in `home`. One failing source never blocks the others."""
+def fetch_all(get=http_get, homes=('CAD',), others=('USD',), funds=True, years=1):
+    """Returns {symbol: quote-or-error}, in each of `homes`. One failing source never blocks the others."""
+    answers, out = {}, {}
+
+    def once(url):  # several currencies to show totals in share most of what is asked
+        if url not in answers:
+            answers[url] = get(url)
+        return answers[url]
+    for home in homes:
+        out.update(_in_one(once, home, others, years))
+    if funds:
+        out['XEQT.TO'] = _tried(lambda: yahoo('XEQT.TO', 'CAD', get))
+    return {symbol: q if 'error' in q else {'price_micros': micros(q['price']), 'currency': q['currency'], 'source': q['source'],
+                                            'closes': [(day, micros(close)) for day, close in sorted(q['closes'].items())]} for symbol, q in out.items()}
+
+
+def _in_one(get, home, others, years):
     out = {}
     others = [c for c in others if c != home]
-    dollars = {c: per_dollar(c, get) for c in {home, *others}} if others or home not in KRAKEN_MONEY else {}
+    dollars = {c: per_dollar(c, get, years) for c in {home, *others}} if others or home not in KRAKEN_MONEY else {}
     for money in others:
         out[f'{money}-{home}'] = _combined(dollars[home], dollars[money], lambda a, b: a / b, home)
     for coin in KRAKEN:
@@ -118,15 +134,22 @@ def fetch_all(get=http_get, home='CAD', others=('USD',), funds=True):
             out[f'{coin}-{home}'] = _tried(lambda coin=coin: kraken(coin, home, get))
         else:
             out[f'{coin}-{home}'] = _combined(_tried(lambda coin=coin: kraken(coin, 'USD', get)), dollars[home], lambda a, b: a * b, home)
-    if funds:
-        out['XEQT.TO'] = _tried(lambda: yahoo('XEQT.TO', 'CAD', get))
-    return {symbol: q if 'error' in q else {'price_micros': micros(q['price']), 'currency': q['currency'], 'source': q['source'],
-                                            'closes': [(day, micros(close)) for day, close in sorted(q['closes'].items())]} for symbol, q in out.items()}
+    return out
 
 
 def wanted(db):
-    """What to ask for: {home, others, funds}."""
-    return {'home': currencies.household(db.connection), 'others': currencies.in_use(db.connection), 'funds': settings.value('canadian_accounts') == 'on'}
+    """What to ask for. Ten years while a pair hasn't been asked for since the start."""
+    homes, others = currencies.viewed(db.connection), currencies.in_use(db.connection)
+    pairs = {(home, money) for home in homes for money in others if money != home}
+    return {'homes': homes, 'others': others, 'funds': settings.value('canadian_accounts') == 'on', 'years': 1 if pairs <= _long else 10}
+
+
+_long = set()  # (main currency, other one) whose whole history was asked for since the start
+
+
+def _remember(asked, stored):
+    if stored:  # a pair without a source isn't asked for again like this; with no answer at all the network was down
+        _long.update((home, money) for home in asked['homes'] for money in asked['others'])
 
 
 def store(db, results, fetched_at=None):
@@ -150,6 +173,7 @@ def run_once(db_path, get=http_get):
     results = fetch_all(get, **ask_for)
     with LedgerDB(db_path, create=False) as db:
         stored = store(db, results)
+    _remember(ask_for, stored)
     return {'stored': stored, 'errors': {k: v['error'] for k, v in results.items() if 'error' in v}}
 
 
@@ -171,6 +195,7 @@ def start_background(db_path, lock, interval=INTERVAL_SECONDS):
                 results = fetch_all(**ask_for)
                 with lock, LedgerDB(db_path, create=False) as db:
                     stored = store(db, results)
+                _remember(ask_for, stored)
                 errors = {k: v['error'] for k, v in results.items() if 'error' in v}
                 if errors:
                     print(f'[finance-api] quotes stored {stored}; errors {errors}', flush=True)

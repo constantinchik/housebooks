@@ -72,6 +72,7 @@ export default async function OverviewPage() {
   const recent = fullMonths(summaries, currency, coverage)
   const typical = baseline(summaries, recent, currency)
   const window = baselineLabel(recent)
+  const made = [...new Set([currency, ...data.spending.filter((r) => r.currency === currency).map((r) => r.original?.currency ?? currency)])]
   const byMonth = groupByMonth(data.spending.filter((r) => r.currency === currency))
   const mine = summaries.filter((s) => s.currency === currency)
   const newest = mine[0]
@@ -147,7 +148,7 @@ export default async function OverviewPage() {
               { mark: <CalendarDays />, term: `Last ${recent.length} full months:`, text: window },
             ]} />} />
             <CardContent>
-              <RankedBars shops currency={currency} rows={merchants.map((m) => ({ ...m, href: merchantTransactionsHref(m.key, currency, recent), detail: `${formatCents(Math.round(m.total / recent.length), currency)}/mo` }))} />
+              <RankedBars shops currency={currency} rows={merchants.map((m) => ({ ...m, href: merchantTransactionsHref(m.key, made, recent), detail: `${formatCents(Math.round(m.total / recent.length), currency)}/mo` }))} />
             </CardContent>
           </Card>
           <Card>
@@ -158,7 +159,7 @@ export default async function OverviewPage() {
               { mark: <Swatch className="size-2.5 rounded-xs border border-muted-foreground/40" />, term: "Empty:", text: "no charge" },
             ]} />} />
             <CardContent className="px-2 sm:px-6">
-              <RegularMerchants rows={regulars} months={recent} currency={currency} />
+              <RegularMerchants rows={regulars} months={recent} currency={currency} currencies={made} />
             </CardContent>
           </Card>
         </div>

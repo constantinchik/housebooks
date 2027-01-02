@@ -12,8 +12,10 @@
 
 ## Currencies
 - **Every account has one currency**, chosen when it is added and fixed once an amount is in it. Its statements, balances and limits are in it; a statement in another one is refused. Cash on hand is an account per currency.
-- **The household's main currency** (Admin → Household) is what totals are counted in and what leads on Spending. Changing it converts, and never rewrites, what is there. Spending in other currencies keeps its own totals.
-- Rates are kept as quotes named `USD-EUR`, always through the US dollar: Yahoo Finance, else the Bank of Canada or the European Central Bank. A month-end uses that day's rate.
+- **The household's main currency** (Admin → Household) is what totals are counted in and what leads on Spending. Changing it converts, and never rewrites, what is there.
+- **Each person can see totals in a currency of their own** (Settings → Your account), on Spending and Net Worth. It changes nothing for others and nothing in the ledger. Lists of transactions, accounts, statements and groups show each amount in its own currency.
+- **Spending converts each transaction at the rate of its day** and shows the original beside it. One from before the first known rate keeps its own currency and total. `ledger monthly` stays per currency, and equals the web for what was not converted.
+- Rates are kept as quotes named `USD-EUR`, always through the US dollar: Yahoo Finance, else the Bank of Canada or the European Central Bank. A month-end uses that day's rate. finance-api asks for ten years once after it starts, then for the last one.
 - **No rate, no guess:** the amount shows in its own currency, is left out of totals, and the page says so.
 - The list is in `finance/ledger/currencies.py` and `web/src/lib/finance/currencies.ts`: two decimals only.
 

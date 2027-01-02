@@ -847,7 +847,14 @@ INSERT INTO person_settings(person_id, key, value, updated_at)
   SELECT DISTINCT person_id, 'setup_guide', 'done', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"+00:00"') FROM account_owners;
 """
 
-MIGRATIONS = [(14, MIGRATION_14), (15, MIGRATION_15), (16, MIGRATION_16), (17, MIGRATION_17), (18, MIGRATION_18), (19, MIGRATION_19), (20, MIGRATION_20), (21, MIGRATION_21), (22, MIGRATION_22), (23, MIGRATION_23), (24, MIGRATION_24), (25, MIGRATION_25), (26, MIGRATION_26), (27, MIGRATION_27), (28, MIGRATION_28), (29, MIGRATION_29), (30, MIGRATION_30), (31, MIGRATION_31), (32, MIGRATION_32), (33, MIGRATION_33), (34, MIGRATION_34), (35, MIGRATION_35), (36, MIGRATION_36), (37, MIGRATION_37)]
+# The currency a person sees totals in, else the household's main one.
+MIGRATION_38 = """
+ALTER TABLE person_settings DROP CONSTRAINT person_settings_key_check;
+ALTER TABLE person_settings ADD CONSTRAINT person_settings_key_check
+  CHECK(key IN ('timezone','employer_name','equity_plan_name','equity_target_bp','setup_guide','currency'));
+"""
+
+MIGRATIONS = [(14, MIGRATION_14), (15, MIGRATION_15), (16, MIGRATION_16), (17, MIGRATION_17), (18, MIGRATION_18), (19, MIGRATION_19), (20, MIGRATION_20), (21, MIGRATION_21), (22, MIGRATION_22), (23, MIGRATION_23), (24, MIGRATION_24), (25, MIGRATION_25), (26, MIGRATION_26), (27, MIGRATION_27), (28, MIGRATION_28), (29, MIGRATION_29), (30, MIGRATION_30), (31, MIGRATION_31), (32, MIGRATION_32), (33, MIGRATION_33), (34, MIGRATION_34), (35, MIGRATION_35), (36, MIGRATION_36), (37, MIGRATION_37), (38, MIGRATION_38)]
 
 def _rowid(table, column):
     return f"""

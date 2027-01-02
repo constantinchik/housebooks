@@ -133,7 +133,7 @@ class Rates(Household):
 
     def test_everything_is_priced_in_the_main_currency(self):
         self.urls, self.blocked = [], ()
-        found = quotes.fetch_all(self.get, home='PLN', others=['EUR', 'PLN', 'USD'], funds=False)
+        found = quotes.fetch_all(self.get, homes=['PLN'], others=['EUR', 'PLN', 'USD'], funds=False)
         self.assertEqual(sorted(found), ['BTC-PLN', 'ETH-PLN', 'EUR-PLN', 'USD-PLN'])
         self.assertEqual({k: v['price_micros'] for k, v in found.items()}, {'EUR-PLN': 5_000000, 'USD-PLN': 4_500000, 'BTC-PLN': 225000_000000, 'ETH-PLN': 225000_000000})
         self.assertEqual(found['EUR-PLN']['closes'], [('2025-12-10', 5_000000)])
@@ -142,12 +142,35 @@ class Rates(Household):
 
     def test_the_central_bank_steps_in_and_one_failure_stays_alone(self):
         self.urls, self.blocked = [], ('EUR', 'XXX')
-        found = quotes.fetch_all(self.get, home='EUR', others=['CAD', 'USD'], funds=False)
+        found = quotes.fetch_all(self.get, homes=['EUR'], others=['CAD', 'USD'], funds=False)
         self.assertEqual((found['USD-EUR']['price_micros'], found['USD-EUR']['source']), (900000, 'ecb'))
         self.assertEqual(found['CAD-EUR']['price_micros'], round(0.9 / 1.4 * 1e6))
         self.PER_DOLLAR = {k: v for k, v in self.PER_DOLLAR.items() if k != 'CAD'}
-        found = quotes.fetch_all(self.get, home='EUR', others=['CAD', 'USD'], funds=False)
+        found = quotes.fetch_all(self.get, homes=['EUR'], others=['CAD', 'USD'], funds=False)
         self.assertEqual([k for k, v in found.items() if 'error' in v], ['CAD-EUR'])
+
+
+    def test_people_who_look_in_other_currencies_get_their_rates_with_a_long_history_once(self):
+        self.urls, self.blocked = [], ()
+        self.addCleanup(quotes._long.clear)
+        quotes._long.clear()
+        self.call('sub-sam', '/wealth/settings', person_id=self.sam, settings={'currency': 'EUR'})
+        with self.assertRaises(ValueError):
+            self.call('sub-sam', '/wealth/settings', person_id=self.sam, settings={'currency': 'JPY'})
+        with self.db() as db:
+            self.assertEqual(wealth.settings_for(db, self.sam), {'currency': 'EUR'})
+            wealth.add_account(db, 'bank', 'Bank', 'Bank', 'CASH')
+            wealth.add_account(db, 'zloty', 'Bank', 'Konto', 'CASH', currency='PLN')
+            wealth.set_manual(db, self.sam, 'emergency_target', {'amount_minor': 1, 'currency': 'EUR'}, '2030-01-01')
+            self.assertIn('"currency":"EUR"', db.connection.execute('SELECT value_json FROM manual_values').fetchone()[0])
+            asked = quotes.wanted(db)
+            self.assertEqual((asked['homes'], asked['years']), (['CAD', 'EUR'], 10))
+            found = quotes.fetch_all(self.get, **{**asked, 'funds': False})
+            self.assertTrue({'PLN-CAD', 'PLN-EUR', 'CAD-EUR', 'BTC-CAD', 'BTC-EUR'} <= set(found))
+            self.assertEqual(len(self.urls), len(set(self.urls)))  # nothing is asked twice
+            self.assertTrue(all('range=10y' in u for u in self.urls if 'yahoo' in u))
+            quotes._remember(asked, quotes.store(db, found))
+            self.assertEqual(quotes.wanted(db)['years'], 1)
 
 
 class EuropeanFiles(Pipeline):

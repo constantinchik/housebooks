@@ -67,8 +67,9 @@ export function merchantLabel(key: string): string {
 export const businessOf = (row: { merchant: string; merchantName?: string }) => row.merchantName ?? row.merchant
 
 /** `key` is a business as `businessOf` gives it; the transactions filter matches it the same way. */
-export function merchantTransactionsHref(key: string, currency: string, months: readonly string[]): string {
-  const query = new URLSearchParams({ merchant: key, currency })
+export function merchantTransactionsHref(key: string, /** Every one its total was made from. */ currencies: readonly string[], months: readonly string[]): string {
+  const query = new URLSearchParams({ merchant: key })
+  for (const currency of currencies) query.append("currency", currency)
   for (const month of months) query.append("month", month)
   return `/transactions?${query}`
 }

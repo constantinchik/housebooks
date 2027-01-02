@@ -28,6 +28,10 @@ def main(path):
         wealth.set_balance(db, 'P0001', 'card', '2030-03-01', 50000)
         wealth.set_balance(db, 'P0001', 'fund', '2030-03-01', 100000)
         wealth.set_balance(db, 'P0001', 'lost', '2030-03-01', 5000)
+        for i, (date, amount, currency, account) in enumerate((('2030-02-03', '10.00', 'EUR', 'giro'), ('2030-02-28', '10.01', 'CAD', 'bank'), ('2030-02-28', '10.01', 'CAD', 'bank'),
+                                                               ('2030-01-05', '7.00', 'CAD', 'bank'), ('2030-02-04', '5.00', 'PLN', 'lost'))):
+            db.insert('transactions', {'id': f's{i}', 'date': date, 'description': f'SYN SHOP {i}', 'amount': amount, 'currency': currency, 'kind': 'spending', 'accepted_category': 'Food & Drink',
+                                       'status': 'classified', 'raw': {'i': i}, 'provenance': []}, account=account)
         wealth.record_price(db, 'CAD-EUR', '2030-02-27', 600000, 'EUR', 'test')
         wealth.record_quote(db, 'CAD-EUR', 700000, 'EUR', 'test', '2030-03-10T12:00:00+00:00')
 

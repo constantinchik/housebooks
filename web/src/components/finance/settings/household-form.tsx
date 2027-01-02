@@ -24,7 +24,7 @@ export function HouseholdForm({ values, zones, submit = "Save", onSaved }: { val
   const shown = others.filter((c) => c !== currency)
   return (
     <form action={action} className="grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-5">
-      <Field id="hh-currency" label="Main currency" hint="Totals are counted in it, and new accounts start with it. Accounts you already have keep their own currency and are converted.">
+      <Field id="hh-currency" label="Main currency" hint="Totals are counted in it, and new accounts start with it. Accounts you already have keep their own currency and are converted. Everyone can see totals in another one: Settings → Your account.">
         <CurrencySelect id="hh-currency" grouped={false} value={currency} onChange={(e) => setCurrency(e.target.value)} />
       </Field>
       <Field id="hh-add" label="Other currencies you use" hint="Offered first when you add an account or cash. Every other one can still be chosen there.">
