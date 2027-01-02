@@ -19,7 +19,7 @@ from .wealthsimple import FORMAT as WEALTHSIMPLE, parse_wealthsimple
 from .pdf import parse_pdf, VERSION, FORMATS
 from .rows import FORMAT as ROWS, parse_rows
 from .model import quantity
-from .shakepay import RECEIVED, funding_basis
+from .shakepay import FUNDED, RECEIVED, funding_basis
 
 
 def description_key(text):return ' '.join(text.casefold().split())
@@ -144,11 +144,12 @@ def export_match(db,account,row,claimed):
     same date, description and amount: the statement confirms it instead of duplicating it."""
     from decimal import Decimal
     minor=int(Decimal(quantity(row.signed))*100)
+    clipped=funding_basis(row,'shakepay-wallet')=='bottom_clipped_provider_caption'  # the page cut its text off; the export has all of it
     for (identifier,description) in db.connection.execute(
             """SELECT t.id,t.description FROM transactions t WHERE t.account_id=? AND t.date=? AND t.amount_minor=?
                AND EXISTS (SELECT 1 FROM transaction_sources ts JOIN sources s ON s.id=ts.source_id WHERE ts.transaction_id=t.id AND s.kind='Exports')
                AND NOT EXISTS (SELECT 1 FROM statement_rows r WHERE r.transaction_id=t.id) ORDER BY t.id""",(account,row.date,minor)):
-        if identifier not in claimed and description_key(description)==description_key(row.description):
+        if identifier not in claimed and (description_key(description)==description_key(row.description) or clipped and description_key(description) in FUNDED):
             claimed.add(identifier);return identifier
     return None
 

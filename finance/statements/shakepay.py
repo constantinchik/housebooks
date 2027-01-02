@@ -6,6 +6,7 @@ from .ownership import validate_ownership
 
 FUNDING='transfer from shakepay inc. to shakepay financial inc. for'
 CLIPPED_FUNDING='transfer from shakepay inc. to shakepay financial'
+FUNDED=(FUNDING+' card purchase',FUNDING+' (refunded) card purchase')
 RECEIVED='receive cash via shakepay'  # from another person; the description is their @name
 
 
@@ -13,7 +14,7 @@ def funding_basis(row,format):
     """Recognize provider funding evidence without completing clipped text."""
     if format not in ('shakepay-card','shakepay-wallet') or row.source_type.casefold()!='transfer':return None
     caption=' '.join(row.description.casefold().split())
-    if caption in (FUNDING+' card purchase',FUNDING+' (refunded) card purchase'):return 'full_provider_caption'
+    if caption in FUNDED:return 'full_provider_caption'
     rows=row.evidence.get('rows',[])
     if (format=='shakepay-wallet' and row.evidence.get('symbol')=='CAD'
             and caption==CLIPPED_FUNDING and row.timestamp is None and len(rows)==1

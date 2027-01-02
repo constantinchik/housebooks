@@ -76,6 +76,11 @@ class ExportImportTests(unittest.TestCase):
         self.assertTrue(first and second and first != second)  # two identical purchases bind to two rows
         self.assertIsNone(export_match(self.db, 'shakepay-card-cad', purchase, claimed))
         self.assertIsNone(export_match(self.db, 'shakepay-card-cad', Flow('2030-01-06', '2030-01-06', 'OTHER', 450, 0, 'card', {}), set()))
+        def transfer(y):
+            evidence = {'symbol': 'CAD', 'rows': [{'y': y}]}
+            return Flow('2030-01-06', '2030-01-06', 'Transfer from Shakepay Inc. to Shakepay Financial', 450, 0, 'Transfer', evidence)
+        self.assertIsNotNone(export_match(self.db, 'shakepay-wallet', transfer(740), set()))  # its text is cut off at the page's end
+        self.assertIsNone(export_match(self.db, 'shakepay-wallet', transfer(500), set()))
         coin = Asset('2030-01-05', '2030-01-05T10:05:00', 'BTC', 'trade', 100000, '+0.001', 'Bought', {})
         self.assertIsNotNone(export_asset_match(self.db, 'shakepay-wallet', coin, set()))
 
