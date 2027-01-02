@@ -51,6 +51,8 @@ def parse_document(db,document,*,content=None):
 def policy(config,row,account,format,*,paired_funding=False):
     typ=row.source_type.casefold();desc=description_key(row.description)
     if typ=='payment': kind='card_settlement'
+    elif typ=='own transfer': kind='internal_transfer'
+    elif typ=='asset trade': kind='asset_acquisition'
     elif format.startswith('shakepay'):
         if funding_basis(row,format):
             if funding_basis(row,format)=='bottom_clipped_provider_caption' and not paired_funding:
@@ -77,7 +79,8 @@ def policy(config,row,account,format,*,paired_funding=False):
     # Known rules refine only non-structural movements (never card payments, funding or asset trades).
     # Explicit --rules (one document for every account) or each account owner's rules from the ledger.
     known=config.get('known_rules') or (config.get('known_rules_by_account') or {}).get(account)
-    if reason is None and kind in ('spending','income') and known:
+    read_as=format==ROWS and typ in ('own transfer','asset trade')  # only an AI's reading of the row: the person's rules come first
+    if reason is None and (kind in ('spending','income') or read_as) and known:
         rule=match_rule(validate_rules(known),row.description,account)
         if rule:kind=rule['kind'];category=rule['category'];reason=rule['reason']
     if kind=='spending' and category is None:
@@ -165,6 +168,15 @@ def export_asset_match(db,account,event,claimed):
     return None
 
 
+def same_asset(db,account,event,claimed):
+    """A coin movement that is here already, from any file: each can be claimed once, so equal ones on a day stay as many as printed."""
+    for (identifier,) in db.connection.execute('SELECT id FROM asset_events WHERE account_id=? AND symbol=? AND date=? AND quantity_units=? ORDER BY timestamp IS DISTINCT FROM ?, id',
+                                               (account,event.symbol,event.date,event.quantity_units,event.timestamp)):
+        if identifier not in claimed:
+            claimed.add(identifier);return identifier
+    return None
+
+
 def resolve_fiat(db,document,result,row,index,existing_rows=None,claimed=None):
     existing_rows=db.rows('transactions') if existing_rows is None else existing_rows
     account=document['account']; original=origin(result,row,index)
@@ -227,7 +239,7 @@ def plan_batch(db,manifest,config=None,*,_prepared=None):
                 (doc['account'],result.format,result.start,result.end,result.logical_hash)).fetchone()
             if changed_native and (result.assets or not result.flows):
                 raise ParseError('Changed native asset/empty statement period requires explicit reconciliation; no automatic merge')
-            for i,event in enumerate(result.assets):
+            for i,event in enumerate(result.assets if result.format!=ROWS else ()):  # a reading's coin rows find theirs when applied
                 prior_asset=db.connection.execute('SELECT 1 FROM asset_events WHERE account_id=? AND symbol=? AND origin=?',
                     (doc['account'],event.symbol,asset_origin(result,event,i))).fetchone()
                 if not prior_asset and db.connection.execute('SELECT 1 FROM statement_rows WHERE account_id=? AND asset_event_id IS NOT NULL AND fact_hash=?',
@@ -356,14 +368,14 @@ def apply_document(db,plan,entry,result,config,paired_source=None,*,content,peri
         for i,event in enumerate(result.assets):
             original=asset_origin(result,event,i)
             found=db.connection.execute('SELECT id FROM asset_events WHERE account_id=? AND symbol=? AND origin=?',(account,event.symbol,original)).fetchone()
-            exported=None if found else export_asset_match(db,account,event,claimed_assets)
+            exported=None if found else same_asset(db,account,event,claimed_assets) if result.format==ROWS else export_asset_match(db,account,event,claimed_assets)
             if found:public=found[0]
             elif exported:public=exported
             else:
                 n=db.connection.execute('SELECT COALESCE(MAX(CAST(substr(id,2) AS INTEGER)),0)+1 FROM asset_events').fetchone()[0];public=f'A{n:04d}'
                 db.connection.execute('INSERT INTO asset_events VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                     (public,account,event.symbol,event.date,event.timestamp,event.kind,event.quantity_units,8,event.quantity_text,original,canonical(asdict(event))))
-                assets+=1
+                assets+=1;claimed_assets.add(public)
             db.connection.execute('INSERT INTO statement_rows VALUES(?,?,?,?,?,?,?)',(source['id'],'asset:'+str(i),account,None,public,digest(event.fact()),canonical(asdict(event))))
         for balance in result.balances:
             if balance.symbol!='CAD':db.connection.execute('INSERT INTO asset_balances VALUES(?,?,?,?,?,?,?,?)',

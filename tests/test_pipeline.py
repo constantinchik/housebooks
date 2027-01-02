@@ -20,9 +20,15 @@ LINES = ['SYNTHETIC CREDIT UNION Period Jan 1 2030 to Jan 31 2030 account 5000 1
 
 def reading(**changes):
     rows = [('2030-01-03', 'SYN LUNA', '10.00'), ('2030-01-04', 'SYN LUNA', '5.00'), ('2030-01-09', 'SYN GROCER', '20.00'), ('2030-01-10', 'E-TRANSFER SENT PAT SAMPLE', '15.00')]
-    return {'readable': True, 'problem': '', 'bank': 'Synthetic Credit Union', 'account_name': 'Everyday Account', 'account_kind': 'chequing',
-            'account_ending': '9010', 'currency': 'CAD', 'start': '2030-01-01', 'end': '2030-01-31', 'opening': '100.00', 'closing': '50.00',
-            'rows': [{'date': d, 'description': t, 'amount': a, 'direction': 'out'} for d, t, a in rows], **changes}
+    found = {'readable': True, 'problem': '', 'question': '', 'options': [], 'bank': 'Synthetic Credit Union', 'account_name': 'Everyday Account', 'account_kind': 'chequing',
+             'account_ending': '9010', 'currency': 'CAD', 'start': '2030-01-01', 'end': '2030-01-31', 'opening': '100.00', 'closing': '50.00', 'coins': [],
+             'rows': [{'date': d, 'description': t, 'amount': a, 'direction': 'out'} for d, t, a in rows], **changes}
+    return {**found, 'rows': [{'time': '', 'movement': 'other', 'balance': '', **r} for r in found['rows']]}
+
+
+def coin(symbol, opening, closing, *rows):
+    return {'symbol': symbol, 'opening': opening, 'closing': closing, 'rows': [
+        {'date': d, 'time': '', 'description': 'Bought', 'quantity': q, 'direction': way, 'movement': 'trade'} for d, q, way in rows]}
 
 
 class FakeAi:
@@ -31,7 +37,7 @@ class FakeAi:
     def __init__(self, *readings, error=None):
         self.readings, self.error, self.prompts, self.during = list(readings), error, [], None
 
-    def __call__(self, prompt, schema, images=()):
+    def __call__(self, prompt, schema, images=(), **_):
         self.prompts.append(prompt)
         if self.during:
             self.during()
@@ -128,18 +134,19 @@ class ReadingTests(Pipeline):
         self.assertEqual(self.shown(found['id'])[0]['status'], 'ready')
         self.call('sub-sam', '/uploads/dismiss', id=found['id'])
         again = self.upload(self.credit_union, 'jan.pdf', self.page() + b'\n')
-        self.work(FakeAi(reading(closing='49.00'), reading(closing='49.00')))
+        self.work(FakeAi(*[reading(closing='49.00')] * 4))
         shown, steps = self.shown(again['id'])
         self.assertEqual((shown['status'], shown['job'], steps['read'][0]), ('unreadable', None, 'failed'))
-        self.assertIn('off by $1.00', shown['reason'])
+        self.assertIn('off by 1.00', shown['reason'])
+        self.assertTrue(shown['ask']['question'])
 
     def test_unusable_readings_say_why(self):
         self.allow()
-        for changes, text in (({'readable': False, 'problem': 'This is a phone bill.'}, 'phone bill'), ({'currency': 'EUR'}, 'Canadian'), ({'closing': ''}, 'opening and closing'),
-                              ({'rows': [{'date': '2031-01-01', 'description': 'X', 'amount': '50.00', 'direction': 'out'}]}, 'outside')):
+        for changes, text in (({'readable': False, 'problem': 'This is a phone bill.'}, 'phone bill'), ({'currency': 'EUR'}, 'Canadian'), 
+                              ({'rows': [{'date': '2031-01-01', 'description': 'X', 'amount': '50.00', 'direction': 'out'}]}, 'not a date in the statement period')):
             with self.subTest(text):
                 found = self.upload(self.credit_union, 'x.pdf', self.page())
-                self.work(FakeAi(reading(**changes)))
+                self.work(FakeAi(*[reading(**changes)] * 4))
                 self.assertIn(text, self.shown(found['id'])[0]['reason'])
                 self.call('sub-sam', '/uploads/dismiss', id=found['id'])
         found = self.upload(self.account('RBC', 'RBC'), 'x.pdf', self.page())
@@ -155,7 +162,7 @@ class ReadingTests(Pipeline):
         found = self.upload(self.credit_union, 'scan.pdf', scan.tobytes())
         seen = []
 
-        def ask(prompt, schema, images=()):
+        def ask(prompt, schema, images=(), **_):
             seen.append(len(images))
             return FakeAi(reading())(prompt, schema)
         self.work(ask)
@@ -168,6 +175,92 @@ class ReadingTests(Pipeline):
         self.work(FakeAi(reading(rows=rows)))
         shown = self.shown(found['id'])[0]
         self.assertEqual([(r['kind'], r['amount_minor']) for r in shown['rows']], [('spending', 3000), ('card_settlement', -8000)])
+
+
+    def test_running_balances_point_at_the_wrong_row(self):
+        rows = [{'date': f'2030-01-0{n}', 'description': f'SYN {n}', 'amount': a, 'direction': 'out', 'balance': b} for n, a, b in ((1, '10.00', '90.00'), (2, '5.00', '80.00'), (3, '30.00', '50.00'))]
+        from finance.statements import reader
+        wrong = ' '.join(reader.mistakes(reading(rows=rows), False))
+        self.assertIn('off by 5.00', wrong)
+        self.assertIn('At "SYN 2" on 2030-01-02 the printed balance is 80.00, but your rows give 85.00', wrong)
+        rows[1]['amount'] = '10.00'
+        self.assertEqual(reader.mistakes(reading(rows=rows), False), [])
+        self.assertEqual(reader.mistakes(reading(rows=rows[::-1]), False), [])
+        rows[1]['direction'] = 'in'
+        self.assertIn('wrong direction would explain it', ' '.join(reader.mistakes(reading(rows=rows), False)))
+
+    def test_what_the_person_says_goes_into_the_next_try(self):
+        self.allow()
+        found = self.upload(self.credit_union, 'jan.pdf', self.page())
+        self.work(FakeAi(reading(readable=False, problem='Two accounts are mixed', question='Which account is yours?', options=['Everyday', 'Savings'])))
+        shown = self.shown(found['id'])[0]
+        self.assertEqual((shown['status'], shown['ask']), ('unreadable', {'question': 'Which account is yours?', 'options': ['Everyday', 'Savings']}))
+        with self.assertRaises(ValueError):
+            self.call('sub-sam', '/uploads/tell', id=found['id'], text=' ')
+        with self.assertRaises(AccessError):
+            self.call('sub-alex', '/uploads/tell', id=found['id'], text='Everyday')
+        told = self.call('sub-sam', '/uploads/tell', id=found['id'], text='Everyday')
+        self.assertEqual((told['job'], told.get('ask')), ('queued', None))
+        fake = FakeAi(reading())
+        self.work(fake)
+        self.assertIn('Which account is yours? Everyday', fake.prompts[0])
+        self.assertEqual(self.shown(found['id'])[0]['status'], 'ready')
+
+    def test_without_printed_balances_two_readings_must_agree(self):
+        self.allow()
+        found = self.upload(self.credit_union, 'jan.pdf', self.page())
+        less = reading(opening='', closing='')
+        less['rows'] = less['rows'][:3]
+        fake = FakeAi(less, reading(opening='', closing=''), reading(opening='', closing=''))
+        self.work(fake)
+        self.assertIn('differ in these rows', fake.prompts[2])
+        shown, steps = self.shown(found['id'])
+        self.assertEqual((shown['status'], shown['new'], shown['closing_minor']), ('ready', 4, None))
+        self.assertEqual(steps['check'], ('skipped', 'No balance in the file; two readings agree'))
+        self.assertEqual(self.call('sub-sam', '/uploads/import', id=found['id'])['added'], 4)
+
+    def test_coins_are_read_checked_and_never_added_twice(self):
+        self.allow()
+        wallet = self.account('Coins', 'Synthetic Exchange', 'CRYPTO')
+        rows = [{'date': '2030-01-03', 'description': 'Bought BTC', 'amount': '50.00', 'direction': 'out', 'movement': 'trade'}]
+        two = (('2030-01-03', '0.00100000', 'in'), ('2030-01-03', '0.00100000', 'in'))
+        good = reading(rows=rows, bank='Synthetic Exchange', account_kind='crypto', coins=[coin('BTC', '0.5', '0.502', *two)])
+        bad = {**good, 'coins': [coin('BTC', '0.5', '0.502', two[0])]}
+        found, fake = self.upload(wallet, 'jan.pdf', self.page()), FakeAi(bad, good)
+        self.work(fake)
+        self.assertIn('BTC rows are off by 0.00100000', fake.prompts[1])
+        shown = self.shown(found['id'])[0]
+        self.assertEqual((shown['status'], shown['coins'], shown['rows'][0]['kind']), ('ready', 2, 'asset_acquisition'))
+        self.call('sub-sam', '/uploads/import', id=found['id'])
+        self.assertEqual((self.count('asset_events'), self.count('asset_balances', 'closing_units=50200000')), (2, 1))
+        again = self.upload(wallet, 'jan2.pdf', self.page() + b'\n')  # the same month exported again, worded differently
+        good['rows'][0]['description'] = 'Purchase of BTC'
+        self.work(FakeAi(good))
+        self.assertEqual(self.call('sub-sam', '/uploads/import', id=again['id'])['added'], 0)
+        self.assertEqual((self.count('asset_events'), self.count('transactions')), (2, 1))
+
+    def test_a_rule_wins_over_what_the_ai_says_a_row_is(self):
+        self.allow()
+        with self.db() as db:
+            DbRules(db, self.sam).write({'rules': [{'merchant': 'SYN LUNA', 'category': 'Shopping', 'reason': 'x'}]})
+        rows = [{'date': '2030-01-03', 'description': text, 'amount': '25.00', 'direction': 'out', 'movement': 'own_transfer'} for text in ('SYN LUNA', 'SYN SAVINGS')]
+        found = self.upload(self.credit_union, 'jan.pdf', self.page())
+        self.work(FakeAi(reading(rows=rows)))
+        self.assertEqual([(r['kind'], r['by']) for r in self.shown(found['id'])[0]['rows']], [('spending', 'rule'), ('internal_transfer', None)])
+
+    def test_a_coin_the_ledger_cannot_keep_says_so(self):
+        self.allow()
+        found = self.upload(self.account('Coins', 'Synthetic Exchange', 'CRYPTO'), 'jan.pdf', self.page())
+        self.work(FakeAi(reading(bank='', account_kind='crypto', coins=[coin('DOGE', '1', '1')])))
+        self.assertIn('DOGE', self.shown(found['id'])[0]['reason'])
+
+    def test_a_month_without_activity_is_imported_with_its_balance(self):
+        self.allow()
+        found = self.upload(self.credit_union, 'jan.pdf', self.page())
+        self.work(FakeAi(reading(rows=[], opening='50.00')))
+        self.assertEqual(self.shown(found['id'])[0]['status'], 'ready')
+        self.assertEqual(self.call('sub-sam', '/uploads/import', id=found['id'])['added'], 0)
+        self.assertEqual(self.count('statement_documents'), 1)
 
 
 class SwitchTests(Pipeline):

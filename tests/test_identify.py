@@ -186,6 +186,21 @@ class Finding(Pipeline):
         self.assertNotIn('proposal', again)
         self.assertEqual(self.shown(card_upload['id'])[0]['status'], 'ready')
 
+    def test_a_card_waiting_for_a_wallet_the_ai_read_is_read_by_the_ai_too(self):
+        self.allow()
+        self.account('Card', 'Shakepay', 'PREPAID_CARD')
+        self.account('Wallet', 'Shakepay', 'CRYPTO')
+        first = self.add('card.pdf', self.pdf(card()))
+        self.assertEqual((first['status'], first['job']), ('problem', None))  # the wallet may still come
+        with patch('finance.statements.identify.inspect_pdf', return_value=({'bank': 'Shakepay', 'endings': []}, False)), patch('finance.statements.uploads.FORMATS', ('shakepay-card',)):
+            second = self.add('wallet.pdf', self.pdf(wallet()))
+            rows = [{'date': '2030-01-03', 'description': 'SYN SHOP', 'amount': '10.00', 'direction': 'out', 'movement': 'purchase'},
+                    {'date': '2030-01-03', 'description': 'Transfer from Shakepay', 'amount': '10.00', 'direction': 'in', 'movement': 'own_transfer'}]
+            self.work(FakeAi(reading(bank='Shakepay', account_kind='crypto', account_ending=''), *[reading(bank='Shakepay', account_kind='prepaid_card', account_ending='', opening='', closing='', rows=rows)] * 2))
+            shown = [self.shown(u['id'])[0] for u in (first, second)]
+            self.assertEqual([(s['status'], s['ai']) for s in shown], [('ready', True)] * 2)
+            self.assertEqual([r['kind'] for r in shown[0]['rows']], ['spending', 'internal_transfer'])
+
     def test_a_prepaid_card_set_up_as_a_credit_card_is_still_found(self):
         found = self.add('card.pdf', self.pdf(card())) if self.account('Card', 'Shakepay', 'CARD') else None
         self.assertEqual((found['account_id'], found['matched']), ('shakepay-card', 'your only Shakepay prepaid card'))

@@ -5,7 +5,7 @@
 //   GET  /status            {connected, login: {url, code, expires_at} | null}
 //   POST /login             start a device sign-in; the admin enters the code on OpenAI's page
 //   POST /logout            forget the sign-in
-//   POST /ask               {prompt, schema, images?: [base64 png], small?: use the small model, model?: use this one} -> {result} | {error, message}
+//   POST /ask               {prompt, schema, images?: [base64 png], small?: use the small model, model?: use this one, effort?: low|medium|high} -> {result} | {error, message}
 import { spawn } from "node:child_process"
 import { timingSafeEqual } from "node:crypto"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
@@ -18,7 +18,7 @@ const CODEX = process.env.CODEX_BIN || "codex"
 const MODEL = process.env.FINANCE_AI_MODEL || "gpt-6-sol"
 const SMALL_MODEL = process.env.FINANCE_AI_SMALL_MODEL || "gpt-6-luna"
 const EFFORT = process.env.FINANCE_AI_EFFORT || "low"
-const TIMEOUT_MS = 240_000, LOGIN_MS = 15 * 60_000, MAX_BODY = 40 * 1024 * 1024
+const TIMEOUT_MS = 600_000, LOGIN_MS = 15 * 60_000, MAX_BODY = 40 * 1024 * 1024
 const TOKEN = readFileSync(process.env.FINANCE_AI_TOKEN_FILE, "utf8").trim()
 if (TOKEN.length < 32) throw new Error("FINANCE_AI_TOKEN_FILE needs at least 32 characters")
 
@@ -81,8 +81,9 @@ function classify(text) {
   return "failed"
 }
 
-async function ask({ prompt, schema, images = [], small = false, model: chosen }) {
+async function ask({ prompt, schema, images = [], small = false, model: chosen, effort: wanted }) {
   const model = typeof chosen === "string" && /^[a-z0-9][A-Za-z0-9._-]{1,59}$/.test(chosen) ? chosen : small === true ? SMALL_MODEL : MODEL
+  const effort = ["low", "medium", "high"].includes(wanted) ? wanted : EFFORT
   if (typeof prompt !== "string" || !prompt || typeof schema !== "object" || !Array.isArray(images)) return { error: "failed", message: "bad request" }
   if (!(await connected())) return { error: "not_connected", message: "ChatGPT is not connected" }
   const dir = await mkdtemp(path.join(tmpdir(), "ask-"))
@@ -95,7 +96,7 @@ async function ask({ prompt, schema, images = [], small = false, model: chosen }
     }
     const { code, out, err } = await run([
       "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--cd", dir, "--json",
-      ...OFF.flatMap((name) => ["--disable", name]), "-c", 'web_search="disabled"', "-c", `model_reasoning_effort="${EFFORT}"`, "--model", model,
+      ...OFF.flatMap((name) => ["--disable", name]), "-c", 'web_search="disabled"', "-c", `model_reasoning_effort="${effort}"`, "--model", model,
       "--output-schema", path.join(dir, "schema.json"), "--output-last-message", path.join(dir, "answer.json"),
       ...files.flatMap((f) => ["--image", f]), "-",
     ], { input: prompt, timeout: TIMEOUT_MS })

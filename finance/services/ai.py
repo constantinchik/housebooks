@@ -39,9 +39,9 @@ def call(method, route, body=None, *, timeout=30):
         raise AiError('failed', "The AI service can't be reached") from None
 
 
-def ask(prompt, schema, images=(), *, small=False):
+def ask(prompt, schema, images=(), *, small=False, effort=None):
     model = settings.value('ai_small_model' if small else 'ai_model')  # None: what finance-ai was started with
-    answer = call('POST', '/ask', {'prompt': prompt, 'schema': schema, 'images': list(images), 'small': small, 'model': model}, timeout=280)
+    answer = call('POST', '/ask', {'prompt': prompt, 'schema': schema, 'images': list(images), 'small': small, 'model': model, **({'effort': effort} if effort else {})}, timeout=640)
     if 'result' not in answer:
         raise AiError(answer.get('error') if answer.get('error') in ('not_connected', 'limit') else 'failed', str(answer.get('message') or '')[:200])
     return answer['result']

@@ -206,7 +206,7 @@ assert book.sheets['Crypto Activity'].tables['Crypto Activity'].cell(1,3).value=
         before=deepcopy(self.db.ledger());snapshot=self.db.backup(self.root/'Backups')
         restore_backup(snapshot,self.root/'restored')
         with LedgerDB(self.root/'restored',create=False) as saved:
-            self.assertEqual(saved.status()['schema_version'],35);self.assertEqual(saved.ledger(),before)
+            self.assertEqual(saved.status()['schema_version'],36);self.assertEqual(saved.ledger(),before)
             self.assertEqual(saved.fingerprint(),self.db.fingerprint())
 
     def test_existing_amex_attachment_and_richer_same_filename_custody(self):

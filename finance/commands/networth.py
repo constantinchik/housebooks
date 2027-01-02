@@ -70,6 +70,9 @@ def main():
     p = sub.add_parser('statement-waive', help='Settle a month with no statement: --reason no_activity|unavailable|other (--remove un-settles)')
     p.add_argument('account'); p.add_argument('period'); p.add_argument('--reason'); p.add_argument('--note')
     p.add_argument('--remove', action='store_true'); p.add_argument('--person', default='P0001')
+    p = sub.add_parser('statement-snooze', help='A statement that is not out yet: its month is not overdue before --until (--remove ends it)')
+    p.add_argument('account'); p.add_argument('period'); p.add_argument('--until')
+    p.add_argument('--remove', action='store_true'); p.add_argument('--person', default='P0001')
     p = sub.add_parser('balance-set', help='Dated balance in dollars of a cash account without statements')
     p.add_argument('account'); p.add_argument('amount'); p.add_argument('--as-of', required=True)
     p.add_argument('--currency', default='CAD', choices=['CAD', 'USD']); p.add_argument('--note'); p.add_argument('--person', default='P0001')
@@ -157,6 +160,8 @@ def run(db, args):
         return wealth.set_credit_limit(db, args.person, args.account, None if args.remove else cents(args.limit), args.effective_from, remove=args.remove, actor='cli')
     if c == 'statement-waive':
         return wealth.set_statement_waiver(db, args.person, args.account, args.period, args.reason, args.note, remove=args.remove, actor='cli')
+    if c == 'statement-snooze':
+        return wealth.set_statement_snooze(db, args.person, args.account, args.period, args.until, remove=args.remove, actor='cli')
     if c == 'balance-set':
         return wealth.set_balance(db, args.person, args.account, args.as_of, cents(args.amount), currency=args.currency, note=args.note, actor='cli')
     if c == 'cash-set':
@@ -183,6 +188,7 @@ def run(db, args):
             'holdings': q('SELECT id, name, issuer, held_at, currency, liquid, vested_minor, unvested_gross_minor, tax_rate_bp, as_of, next_event, archived FROM holdings WHERE person_id=? ORDER BY id', person),
             'balances': q('SELECT b.account_id, b.as_of, b.currency, b.amount_minor, b.note FROM account_balances b JOIN account_owners o ON o.account_id=b.account_id WHERE o.person_id=? ORDER BY b.account_id, b.as_of', person),
             'credit_limits': q('SELECT l.account_id, l.effective_from, l.limit_minor FROM credit_limits l JOIN account_owners o ON o.account_id=l.account_id WHERE o.person_id=? ORDER BY l.account_id, l.effective_from', person),
+            'statement_snoozes': q('SELECT s.account_id, s.period, s.until FROM statement_snoozes s JOIN account_owners o ON o.account_id=s.account_id WHERE o.person_id=? ORDER BY s.account_id, s.period', person),
             'statement_waivers': q('SELECT w.account_id, w.period, w.reason, w.note FROM statement_waivers w JOIN account_owners o ON o.account_id=w.account_id WHERE o.person_id=? ORDER BY w.account_id, w.period', person),
             'actions': q("SELECT id, due_date, due_label, title, state FROM actions WHERE person_id=? AND state<>'removed' ORDER BY COALESCE(due_date,'9999'), id", person),
             'settings': wealth.settings_for(db, person),

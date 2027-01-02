@@ -122,7 +122,7 @@ class LedgerTests(unittest.TestCase):
 
     def test_new_accounts_belong_to_p0001(self):
         c = self.db.connection
-        self.assertEqual(self.db.schema_version(), 35)
+        self.assertEqual(self.db.schema_version(), 36)
         self.assertEqual(tuple(c.execute("SELECT person_id, share_bp FROM account_owners WHERE account_id='bank-cad'").fetchone()), ('P0001', 10000))
         self.db.add_account('later-cad', 'SyntheticBank', 'later-cad', 'Added after schema 5')
         self.assertEqual(c.execute("SELECT person_id FROM account_owners WHERE account_id='later-cad'").fetchone()[0], 'P0001')
@@ -381,6 +381,28 @@ class SettingsTests(unittest.TestCase):
                 wealth.set_statement_waiver(db, wealth.add_person(db, 'Other'), 'syn-card', '2030-11', 'no_activity')
             wealth.set_statement_waiver(db, 'P0001', 'syn-card', '2030-11', remove=True)
             self.assertIsNone(db.connection.execute('SELECT 1 FROM statement_waivers').fetchone())
+
+    def test_statement_snoozes_hold_a_month_until_a_day(self):
+        with tempfile.TemporaryDirectory() as directory, LedgerDB(Path(os.path.realpath(directory)) / 'l.sqlite3') as db:
+            wealth.add_account(db, 'syn-card', 'SyntheticBank', 'Synthetic Visa', 'CARD')
+            rows = lambda: [tuple(r) for r in db.connection.execute('SELECT period, until FROM statement_snoozes')]
+            wealth.set_statement_snooze(db, 'P0001', 'syn-card', '2030-11', '2030-12-03')
+            wealth.set_statement_snooze(db, 'P0001', 'syn-card', '2030-11', '2030-12-09')
+            self.assertEqual(rows(), [('2030-11', '2030-12-09')])
+            for bad in (('2030-13', '2030-12-09'), ('2030-11', None), ('2030-11', '2030-02-30'), ('2030-11', '2030-10-31')):
+                with self.assertRaises(WealthError):
+                    wealth.set_statement_snooze(db, 'P0001', 'syn-card', *bad)
+            with self.assertRaises(WealthError):
+                wealth.set_statement_snooze(db, wealth.add_person(db, 'Other'), 'syn-card', '2030-11', '2030-12-09')
+            wealth.set_statement_snooze(db, 'P0001', 'syn-card', '2030-11', remove=True)
+            with self.assertRaises(WealthError):
+                wealth.set_statement_snooze(db, 'P0001', 'syn-card', '2030-11', remove=True)
+            # Settling a month ends its snooze, and a settled month can't be snoozed.
+            wealth.set_statement_snooze(db, 'P0001', 'syn-card', '2030-11', '2030-12-09')
+            wealth.set_statement_waiver(db, 'P0001', 'syn-card', '2030-11', 'no_activity')
+            self.assertEqual(rows(), [])
+            with self.assertRaises(WealthError):
+                wealth.set_statement_snooze(db, 'P0001', 'syn-card', '2030-11', '2030-12-09')
 
     def test_holding_name_needs_owned_plan_and_room_takes_today(self):
         with tempfile.TemporaryDirectory() as directory, LedgerDB(Path(os.path.realpath(directory)) / 'l.sqlite3') as db:

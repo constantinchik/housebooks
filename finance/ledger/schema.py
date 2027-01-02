@@ -812,7 +812,23 @@ ALTER TABLE household_settings ADD CONSTRAINT household_settings_key_check
   CHECK(key IN ('timezone','prices','ai_model','ai_small_model','authentik_sign_out'));
 """
 
-MIGRATIONS = [(14, MIGRATION_14), (15, MIGRATION_15), (16, MIGRATION_16), (17, MIGRATION_17), (18, MIGRATION_18), (19, MIGRATION_19), (20, MIGRATION_20), (21, MIGRATION_21), (22, MIGRATION_22), (23, MIGRATION_23), (24, MIGRATION_24), (25, MIGRATION_25), (26, MIGRATION_26), (27, MIGRATION_27), (28, MIGRATION_28), (29, MIGRATION_29), (30, MIGRATION_30), (31, MIGRATION_31), (32, MIGRATION_32), (33, MIGRATION_33), (34, MIGRATION_34), (35, MIGRATION_35)]
+# A statement that isn't out on its predicted day: the month is not overdue before `until`.
+MIGRATION_36 = """
+CREATE TABLE statement_snoozes(
+ account_id TEXT NOT NULL REFERENCES accounts(id),
+ period TEXT NOT NULL CHECK(period ~ '^[0-9]{4}-[0-1][0-9]$'),
+ until TEXT NOT NULL CHECK(until ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+ created_at TEXT NOT NULL,
+ PRIMARY KEY(account_id, period));
+""" + _policies({'statement_snoozes': ACCOUNTS}) + """
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'finance_web') THEN
+    GRANT SELECT ON statement_snoozes TO finance_web;
+  END IF;
+END $$;
+"""
+
+MIGRATIONS = [(14, MIGRATION_14), (15, MIGRATION_15), (16, MIGRATION_16), (17, MIGRATION_17), (18, MIGRATION_18), (19, MIGRATION_19), (20, MIGRATION_20), (21, MIGRATION_21), (22, MIGRATION_22), (23, MIGRATION_23), (24, MIGRATION_24), (25, MIGRATION_25), (26, MIGRATION_26), (27, MIGRATION_27), (28, MIGRATION_28), (29, MIGRATION_29), (30, MIGRATION_30), (31, MIGRATION_31), (32, MIGRATION_32), (33, MIGRATION_33), (34, MIGRATION_34), (35, MIGRATION_35), (36, MIGRATION_36)]
 
 def _rowid(table, column):
     return f"""

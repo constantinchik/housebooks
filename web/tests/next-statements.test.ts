@@ -8,17 +8,19 @@ vi.mock("@/components/finance/entity", () => ({
   periodLabel: (period: string) => period,
 }))
 vi.mock("@/components/finance/settle-month-dialog", () => ({
-  SettleMonthDialog: ({ accountName, period }: { accountName: string; period: string }) =>
+  OverdueActions: ({ accountName, period }: { accountName: string; period: string }) =>
     createElement("button", null, `Settle ${accountName} ${period}`),
+  UnsnoozeMonthButton: ({ accountName, period }: { accountName: string; period: string }) =>
+    createElement("button", null, `Unsnooze ${accountName} ${period}`),
   UnsettleMonthButton: () => null,
 }))
 
 import { groupNextStatements, NextStatements } from "@/components/finance/statement-list"
 
 describe("next statement actions", () => {
-  const render = (period: string, ready: boolean, closes?: string) => renderToStaticMarkup(createElement(NextStatements, {
+  const render = (period: string, ready: boolean, closes?: string, snoozedUntil?: string) => renderToStaticMarkup(createElement(NextStatements, {
     accounts: [{ id: "card", name: "Card", institution: "Bank" }],
-    next: [{ accountId: "card", period, ready, closes }],
+    next: [{ accountId: "card", period, ready, closes, snoozedUntil }],
     today: "2030-03-11", presentation: {},
   }))
 
@@ -40,6 +42,14 @@ describe("next statement actions", () => {
     expect(html).not.toContain("Action needed")
     expect(html).not.toContain("Overdue")
     expect(html).not.toContain("Settle")
+  })
+
+  it("shows a snoozed month with its day and a way back, not as overdue", () => {
+    const html = render("2030-02", false, "2030-03-18", "2030-03-18")
+    expect(html).not.toContain("Overdue")
+    expect(html).not.toContain("Action needed")
+    expect(html).toContain("Snoozed until Mar 18")
+    expect(html).toContain("Unsnooze Card 2030-02")
   })
 
   it("groups by closing day, overdue first", () => {

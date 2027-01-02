@@ -299,6 +299,21 @@ describe("helpers", () => {
       .toMatchObject({ missing: 0, upcoming: 1 })
   })
 
+  it("keeps a snoozed month from being overdue until its day", () => {
+    const account = [{ id: "card", firstPeriod: "2030-01" }]
+    const history = [{ id: 1, accountId: "card", period: "2030-01", periodEnd: "2030-01-10", kind: "Statements" } as StatementRow]
+    const snoozes = new Map([["card 2030-02", "2030-03-05"]])
+    const at = (day: string) => ({
+      month: statementChecklist(account, history, "2030-03", new Map(), day, snoozes)[1],
+      next: nextStatements(account, history, new Map(), day, snoozes)[0],
+    })
+    expect(at("2030-03-04").month).toMatchObject({ missing: 0, upcoming: 1, items: [{ snoozedUntil: "2030-03-05" }] })
+    expect(at("2030-03-04").next).toMatchObject({ period: "2030-02", closes: "2030-03-05", ready: false, snoozedUntil: "2030-03-05" })
+    expect(at("2030-03-05").month).toMatchObject({ missing: 1, upcoming: 0 })
+    expect(at("2030-03-05").next).toMatchObject({ closes: "2030-02-10", ready: true })
+    expect(at("2030-03-05").next.snoozedUntil).toBeUndefined()
+  })
+
   it("computes utilization against dated limits, from each card's limit date or first statement", async () => {
     const bal = (statementId: number, accountId: string, period: string, closing: number) => ({ statementId, accountId, period, periodEnd: `${period}-20`, closing, derived: false })
     const limits = new Map([

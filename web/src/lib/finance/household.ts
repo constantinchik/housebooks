@@ -111,7 +111,9 @@ export type Upload = {
   /** Being worked on in the background, and every step so far (finance/statements/pipeline.py). */
   job: "queued" | "running" | null; steps: UploadStep[]; ai_can?: boolean
   start?: string; end?: string; new?: number; existing?: number; lookalikes?: number
-  opening_minor?: number | null; closing_minor?: number | null; with_upload?: number | null; ai?: boolean
+  opening_minor?: number | null; closing_minor?: number | null; with_upload?: number | null; ai?: boolean; coins?: number
+  /** What the AI needs to know to read it (answered with /uploads/tell). */
+  ask?: { question: string; options: string[] }
   sample?: string[][]; guess?: CsvColumns; added?: number
   /** What the file says about its account, how the account was found, and what to offer when it wasn't (finance/statements/identify.py). */
   found?: { bank?: string | null; name?: string | null; endings?: string[] }; matched?: string; likely?: string[]; suggested?: NewAccount | null

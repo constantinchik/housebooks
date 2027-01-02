@@ -5,6 +5,7 @@ import { financeApi } from "@/lib/finance/finance-api"
 import { withLedger } from "@/lib/finance/ledger"
 import { assertCanEdit } from "@/lib/finance/scope"
 import { currentViewer } from "@/lib/finance/session"
+import { currentDay } from "@/lib/finance/entities"
 
 export type ActionResult = { ok?: boolean; error?: string }
 
@@ -114,6 +115,28 @@ export async function settleStatementMonth(_previous: ActionResult, form: FormDa
   const result = await financeApi("/wealth/statement-waiver", {
     person_id: person.id, account_id: accountId, period, actor: viewer.name,
     ...(remove ? { remove: true } : { reason, note: note || undefined }),
+  })
+  if (!result.ok) return { error: result.error }
+  refresh()
+  return { ok: true }
+}
+
+/** Puts off a month whose statement isn't out yet (or, with remove=1, ends the snooze). */
+export async function snoozeStatementMonth(_previous: ActionResult, form: FormData): Promise<ActionResult> {
+  const viewer = await currentViewer()
+  const accountId = text(form, "account_id")
+  const period = text(form, "period")
+  const remove = text(form, "remove") === "1"
+  const until = text(form, "until")
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return { error: "Unknown month." }
+  if (!remove && !/^\d{4}-\d{2}-\d{2}$/.test(until)) return { error: "Pick a day." }
+  const day = currentDay()
+  if (!remove && until <= day) return { error: "Pick a day after today." }
+  if (!remove && until > `${Number(day.slice(0, 4)) + 1}${day.slice(4)}`) return { error: "Pick a day within a year." }
+  const person = await owner(accountId, viewer)
+  if ("error" in person) return person
+  const result = await financeApi("/wealth/statement-snooze", {
+    person_id: person.id, account_id: accountId, period, actor: viewer.name, ...(remove ? { remove: true } : { until }),
   })
   if (!result.ok) return { error: result.error }
   refresh()

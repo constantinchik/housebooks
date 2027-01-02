@@ -1,6 +1,7 @@
 """What happens to a statement after upload (docs/statements.md).
 
-  read        a built-in parser, or the AI when none fits
+  read        a built-in parser when one fits exactly, otherwise the AI, whatever the bank (finance/statements/reader.py);
+              when it gets stuck the person is asked, and the answer goes into the next try
   account     whose statement it is (finance/statements/identify.py); asked when unsure
   check       the rows must add up to the statement's balances
   categorize  the person's rules, merchants seen before, Jev, then the AI for what's left
@@ -24,13 +25,11 @@ from . import identify, uploads
 from finance.networth import wealth
 from finance.sorting.categorize import PERSONAL
 from finance.sorting.categories import STARTING
-from .model import units
+from .reader import Unread, read_statement
 from finance.ledger.storage import canonical, prompt
 
 CONFIDENT = 0.85
 MERCHANTS_PER_CALL = 60
-MAX_PAGES = 12
-MAX_TEXT = 120_000
 MAX_TRIES = 3
 PERSONAL_OPTIONS = ['C0001', 'C0012', 'internal_transfer']  # what e-transfers usually are (housing, a partner); no AI involved
 STEPS = ('read', 'account', 'check', 'categorize', 'questions')
@@ -74,6 +73,9 @@ def advance(db, upload_id):
     elif row['status'] == 'problem':
         _step(db, upload_id, 'check', 'failed', row['reason'])
     elif row['status'] == 'ready':
+        for other in uploads.waiting_for_pair(db, row) if detail.get('proposal') else ():
+            uploads.read(db, other)
+            advance(db, other)
         partner = detail.get('with_upload')  # what the other Shakepay statement was waiting for is here now
         if partner and uploads._row(db, partner)['status'] == 'problem' and uploads.read(db, partner)['status'] == 'ready':
             advance(db, partner)
@@ -112,7 +114,7 @@ def _read_done(db, upload_id):
     if detail.get('matched'):
         _step(db, upload_id, 'account', 'done', detail['matched'][0].upper() + detail['matched'][1:])
     if detail.get('closing_minor') is None:
-        _step(db, upload_id, 'check', 'skipped', 'No balance in the file to check against')
+        _step(db, upload_id, 'check', 'skipped', 'No balance in the file; two readings agree' if detail.get('ai') else 'No balance in the file to check against')
     else:
         _step(db, upload_id, 'check', 'done', f'Adds up to ${detail["closing_minor"] / 100:,.2f}')
 
@@ -198,6 +200,20 @@ def questions_left(db, upload_id):
     return left
 
 
+def tell(db, upload_id, text):
+    """What the person said about a statement the AI got stuck on: kept with the file, and it is read again."""
+    row, note = uploads._row(db, upload_id), ' '.join(str(text or '').split())[:300]
+    if not note:
+        raise uploads.UploadError('Write an answer first')
+    detail = json.loads(row['detail_json'])
+    if row['status'] != 'unreadable' or row['job'] or not detail.get('ai_can'):
+        raise uploads.UploadError('This upload is not waiting for an answer')
+    asked = (detail.pop('ask', None) or {}).get('question')
+    detail['notes'] = [*detail.get('notes', []), f'{asked} {note}' if asked else note][-5:]
+    db.connection.execute('UPDATE statement_uploads SET detail_json=? WHERE id=?', (canonical(detail), upload_id))
+    return advance(db, upload_id)
+
+
 def stop_waiting(db, upload_id):
     """Go on without the AI: what it hasn't placed becomes a plain question."""
     row = uploads._row(db, upload_id)
@@ -216,76 +232,6 @@ def switched_on(db, person):
 
 
 # --- the AI's two jobs ------------------------------------------------------------------
-
-READ_SCHEMA = {'type': 'object', 'additionalProperties': False,
-               'required': ['readable', 'problem', 'bank', 'account_name', 'account_kind', 'account_ending', 'currency', 'start', 'end', 'opening', 'closing', 'rows'],
-               'properties': {'readable': {'type': 'boolean'}, **{k: {'type': 'string'} for k in ('problem', 'bank', 'account_name', 'account_ending', 'currency', 'start', 'end', 'opening', 'closing')},
-                              'account_kind': {'type': 'string', 'enum': list(identify.AI_KINDS)},
-                              'rows': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False, 'required': ['date', 'description', 'amount', 'direction'],
-                                                                  'properties': {**{k: {'type': 'string'} for k in ('date', 'description', 'amount')},
-                                                                                 'direction': {'type': 'string', 'enum': ['out', 'in']}}}}}}
-
-
-def _pages(content):
-    """The statement as text laid out like the page, or page pictures when it is a scan."""
-    import base64
-    import pymupdf
-    with pymupdf.open(stream=content, filetype='pdf') as document:
-        if document.page_count > MAX_PAGES * 4:
-            raise uploads.UploadError('This file has too many pages for one statement')
-        text = []
-        for page in document:
-            lines = defaultdict(list)
-            for x0, y0, x1, y1, word, *_ in page.get_text('words', sort=True):
-                lines[round((y0 + y1) / 2 / 4)].append((x0, word))
-            out = []
-            for _, words in sorted(lines.items()):
-                line = ''
-                for x, word in sorted(words):
-                    line = line.ljust(int(x / 5)) if int(x / 5) > len(line) + 1 else line + ' '
-                    line += word
-                out.append(line.rstrip())
-            text.append('\n'.join(out))
-        joined = '\n\n--- next page ---\n\n'.join(text)
-        if len(joined.strip()) > 80 * len(text) or len(joined.strip()) > 400:
-            return joined[:MAX_TEXT], []
-        if document.page_count > MAX_PAGES:
-            raise uploads.UploadError(f'Scans can have up to {MAX_PAGES} pages')
-        return '', [base64.b64encode(page.get_pixmap(dpi=150).tobytes('png')).decode() for page in document]
-
-
-def read_statement(content, kind=None, institution=None, *, ask=ai.ask):
-    """(rows, what the statement says about its account) from a PDF no built-in parser knows. Without a kind and
-    institution the account isn't known yet, and the statement says which kind it is. One retry with the exact gap if they don't add up."""
-    text, images = _pages(content)
-    known = '' if not kind else f'\nThis is {"a credit card or loan" if kind == "credit" else "a bank account"}.\n'
-    base = ai.instructions('statement_read') + known + (ai.fence('STATEMENT', ai.mask(text)) if text else '\nThe statement is in the attached page images.\n')
-    note = ''
-    for attempt in range(2):
-        found = ask(base + note, READ_SCHEMA, images)
-        if not found['readable'] or not found['rows']:
-            raise uploads.UploadError((found['problem'].strip() or 'The AI could not find transactions in it')[:200].rstrip('.'))
-        if found['currency'].strip().upper() not in ('', 'CAD'):
-            raise uploads.UploadError('Only statements in Canadian dollars can be imported')
-        about = identify.from_ai(found)
-        if institution and identify.bank_key(found['bank']) in identify.BANKS and identify.bank_key(institution) in identify.BANKS and not identify.same_bank(found['bank'], institution):
-            raise uploads.UploadError(f'This looks like a statement from {found["bank"][:40]}, but the account is at {institution}. Choose the right account')
-        if not kind and not about['plan']:
-            raise uploads.UploadError('It doesn’t say what kind of account it is for. Choose the account, and it is read again')
-        owed = kind == 'credit' if kind else about['plan'] in identify.OWED
-        if kind and (about['plan'] in identify.OWED) != owed:  # the account the person chose decides
-            about['plan'] = 'CARD' if owed else 'CASH'
-        if not found['opening'].strip() or not found['closing'].strip():
-            raise uploads.UploadError('It has no opening and closing balance to check the reading against')
-        rows = [{'date': r['date'], 'description': r['description'], 'amount': ('-' if r['direction'] == 'in' else '') + r['amount'].lstrip('-+$ ')} for r in found['rows']]
-        moved = sum(units(r['amount']) for r in rows)
-        gap = units(found['closing']) - units(found['opening']) - (moved if owed else -moved)
-        if not gap:
-            return {'start': found['start'], 'end': found['end'], 'opening': found['opening'], 'closing': found['closing'], 'rows': rows}, about
-        note = (f'\nA previous reading was off by {abs(gap) / 100:.2f} from the printed balances: a row was missed, repeated, misread or has the wrong direction. '
-                'Read it again carefully. Do not change a correct row to fit.\n')
-    raise uploads.UploadError(f'The AI read it twice, but the amounts are off by ${abs(gap) / 100:,.2f}, so it was not used')
-
 
 def meanings(categories):
     """{choice: what it means} for the AI: every budget category by name, then the types that aren't spending."""
@@ -375,16 +321,19 @@ def run_next(open_db, lock, *, ask=ai.ask, jev=None):
             return False
         if job['status'] == 'unreadable':
             content, account, before = uploads._content(job), job['account_id'], json.loads(job['detail_json'])
-            kind, institution = (uploads._kind(db, account), db.account(account)['institution']) if account else (None, None)
+            plan, institution = (uploads.plan_of(db, account), db.account(account)['institution']) if account else (None, None)
         else:
             merchants, categories = _unplaced(db, job['id']), db.categories
             key = vault.get(db, 'typesafe-key') if os.environ.get('FINANCE_SECRETS_KEY_FILE') else os.environ.get('TYPESAFE_API_KEY')
     try:
         if job['status'] == 'unreadable':
+            asked = {}
             try:
-                (proposal, about), problem = read_statement(content, kind, institution, ask=ask), None
+                (proposal, about), problem = read_statement(content, plan, institution, notes=before.get('notes', ()), known=bool(account), ask=ask), None
                 about['endings'] = list(dict.fromkeys([*((before.get('found') or {}).get('endings') or []), *about['endings']]))[:4]
-            except (uploads.UploadError, ValueError) as error:
+            except Unread as error:
+                proposal, problem, asked = None, str(error), {'ask': {'question': error.question, 'options': error.options}} if error.question else {}
+            except ValueError as error:
                 proposal, problem = None, str(error)
             with lock, open_db() as db:
                 if not _still(db, job):
@@ -395,7 +344,7 @@ def run_next(open_db, lock, *, ask=ai.ask, jev=None):
                     except ValueError as error:
                         problem = str(error)
                 if problem:
-                    uploads._save(db, job['id'], 'unreadable', reason=problem, detail={**{k: v for k, v in before.items() if k in ('found', 'matched')}, 'ai_can': True})
+                    uploads._save(db, job['id'], 'unreadable', reason=problem, detail={**{k: v for k, v in before.items() if k in ('found', 'matched', 'notes')}, 'ai_can': True, **asked})
                     db.connection.execute('UPDATE statement_uploads SET job=NULL, job_id=NULL WHERE id=?', (job['id'],))
                     _step(db, job['id'], 'read', 'failed', problem)
                 else:

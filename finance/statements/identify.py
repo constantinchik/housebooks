@@ -33,7 +33,7 @@ PARSED = ('cibc', 'rbc', 'walmart', 'shakepay')  # banks with built-in parsers; 
 FORMAT_ACCOUNT = {'cibc-chequing': ('Chequing', 'CASH'), 'rbc-chequing': ('Chequing', 'CASH'), 'cibc-visa-credit': ('Visa', 'CARD'), 'rbc-mastercard': ('Mastercard', 'CARD'),
                   'walmart-mastercard': ('Mastercard', 'CARD'), 'shakepay-card': ('Card', 'PREPAID_CARD'), 'shakepay-wallet': ('Wallet', 'CRYPTO')}
 AI_KINDS = {'chequing': ('Chequing', 'CASH'), 'savings': ('Savings', 'CASH'), 'credit_card': ('Credit card', 'CARD'), 'loan': ('Loan', 'LOAN'),
-            'prepaid_card': ('Prepaid card', 'PREPAID_CARD'), 'investment': ('Investments', 'NONREG'), 'other': (None, None)}
+            'prepaid_card': ('Prepaid card', 'PREPAID_CARD'), 'crypto': ('Wallet', 'CRYPTO'), 'investment': ('Investments', 'NONREG'), 'other': (None, None)}
 OWED = ('CARD', 'LOAN')
 KIND = {'CASH': 'bank account', 'CARD': 'credit card', 'LOAN': 'loan', 'PREPAID_CARD': 'prepaid card', 'CRYPTO': 'wallet'}
 FAMILY = {'CASH': ('CASH',), 'CARD': OWED, 'LOAN': OWED, 'PREPAID_CARD': ('PREPAID_CARD', 'CARD'), 'CRYPTO': ('CRYPTO',),

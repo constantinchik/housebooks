@@ -38,7 +38,7 @@ DATE_FORMATS = {'YYYY-MM-DD': '%Y-%m-%d', 'YYYY/MM/DD': '%Y/%m/%d', 'YYYYMMDD': 
                 'MM-DD-YYYY': '%m-%d-%Y', 'DD-MM-YYYY': '%d-%m-%Y', 'D Mon YYYY': '%d %b %Y', 'Mon D, YYYY': '%b %d, %Y', 'MM/DD/YY': '%m/%d/%y'}
 BANK_NAMES = {'cibc': r'\bcibc\b', 'rbc': r'\brbc\b|royal bank', 'walmart': r'walmart', 'shakepay': r'shakepay'}
 CONFIG = {'shakepay_card_control': 'paired_funding'}
-KEPT = ('proposal', 'suggestions', 'found', 'matched')  # survives reading a file again
+KEPT = ('proposal', 'suggestions', 'found', 'matched', 'notes')  # survives reading a file again
 
 
 class UploadError(ValueError):
@@ -224,7 +224,7 @@ def _identify(db, row):
     content, readable, overlap = _content(row), True, None
     if detail.get('proposal'):
         proposal = detail['proposal']
-        facts = {**detail['found'], 'start': proposal['start'], 'end': proposal['end'], 'opening': units(proposal['opening']), 'closing': units(proposal['closing'])}
+        facts = {**detail['found'], 'start': proposal['start'], 'end': proposal['end'], **{k: proposal[k] and units(proposal[k]) for k in ('opening', 'closing')}}
     elif row['media'] == 'pdf':
         facts, readable = identify.inspect_pdf(_pages(content))
     else:
@@ -280,9 +280,13 @@ def without_account(db, person):
     return [r[0] for r in db.connection.execute("SELECT id FROM statement_uploads WHERE person_id=? AND status='needs_account' ORDER BY id", (person,))]
 
 
+def plan_of(db, account):
+    row = db.connection.execute('SELECT plan FROM account_plans WHERE account_id=?', (account,)).fetchone()
+    return row and row[0]
+
+
 def _kind(db, account):
-    plan = db.connection.execute('SELECT plan FROM account_plans WHERE account_id=?', (account,)).fetchone()
-    return 'credit' if plan and plan[0] in wealth.OWED else 'bank'
+    return 'credit' if plan_of(db, account) in wealth.OWED else 'bank'
 
 
 def _day(text, fmt):
@@ -514,6 +518,38 @@ def current_rows(db, upload_id):
     return decide(db, row, mine, config, json.loads(row['detail_json']).get('suggestions') or {})
 
 
+PAIR, OVERLAP = re.compile('paired wallet|card pair|reconciled card|Paired'), re.compile('overlap|existing period|already')
+
+
+def _settled(db, row, reason):
+    """Whether reading the file another way can't help: its rows are here already, or it waits for its pair."""
+    return bool(OVERLAP.search(reason) or PAIR.search(reason) and not _pair_read_by_ai(db, row))
+
+
+def _same_month(db, row, where):
+    """Other uploads of this person at the same provider whose statement covers the same dates."""
+    found = json.loads(row['detail_json'])
+    span = [(d.get('start'), d.get('end')) for d in (found, found.get('found') or {}) if d.get('start')]
+    if not span or not row['account_id']:
+        return []
+    mine, result = db.account(row['account_id'])['institution'], []
+    for other in db.connection.execute(f"SELECT * FROM statement_uploads WHERE person_id=? AND id<>? AND media='pdf' AND account_id IS NOT NULL AND account_id<>? AND {where} ORDER BY id",
+                                       (row['person_id'], row['id'], row['account_id'])).fetchall():
+        detail = json.loads(other['detail_json'])
+        if identify.same_bank(db.account(other['account_id'])['institution'], mine) and any((d.get('start'), d.get('end')) == span[0] for d in (detail, detail.get('found') or {})):
+            result.append(dict(other))
+    return result
+
+
+def _pair_read_by_ai(db, row):
+    """The other half was read by the AI, so the built-in check of one against the other can't happen: read this one the same way."""
+    return any(json.loads(o['detail_json']).get('ai') for o in _same_month(db, row, "status IN ('ready','imported')"))
+
+
+def waiting_for_pair(db, row):
+    return [o['id'] for o in _same_month(db, row, "status='problem'")]
+
+
 def _friendly(reason):
     if 'paired wallet' in reason or 'card pair' in reason or 'reconciled card' in reason:
         return 'Upload the Shakepay card and wallet statements of the same month; they are checked against each other'
@@ -529,10 +565,11 @@ def _prefer_parser(db, row):
     detail = json.loads(row['detail_json'])
     if row['media'] != 'pdf' or not detail.get('proposal'):
         return row
-    detail = {k: v for k, v in detail.items() if k == 'matched'}  # what the AI said about the account and its rows goes too
+    detail = {k: v for k, v in detail.items() if k in ('matched', 'notes')}  # what the AI said about the account and its rows goes too
     try:
         if row['account_id']:
-            _documents(db, {**row, 'detail_json': canonical(detail)}, _content(row))
+            if any(e['reason'] for e in _plan(db, {**row, 'detail_json': canonical(detail)})[0]['documents']):
+                return row
         elif not identify.inspect_pdf(_pages(_content(row)))[1]:
             return row
     except (ValueError, OSError):
@@ -571,6 +608,8 @@ def read(db, upload_id, root=None):
     mine = [e for e in plan['documents'] if e['document']['account'] == row['account_id']]
     failed = next((e['reason'] for e in plan['documents'] if e['reason']), None)
     if failed:
+        if row['media'] == 'pdf' and fmt != ROWS and not _settled(db, row, failed):  # a parser that doesn't understand all of it gives way to the AI
+            return _save(db, upload_id, 'unreadable', reason=_friendly(failed), detail={**kept, 'ai_can': True})
         return _save(db, upload_id, 'problem', fmt=fmt, reason=_friendly(failed), detail=kept)
     new = sum(e['transaction_counts']['new'] for e in mine)
     have = sum(e['transaction_counts']['existing'] for e in mine)
@@ -585,7 +624,7 @@ def read(db, upload_id, root=None):
     return _save(db, upload_id, 'ready', fmt=fmt, detail={
         **kept, **columns, 'start': min(e['result']['start'] for e in mine), 'end': max(e['result']['end'] for e in mine), 'new': new, 'existing': have, 'lookalikes': lookalikes,
         'rows': preview, 'more': max(0, new + have - len(preview)), 'opening_minor': balances[0]['opening'] if balances else None,
-        'closing_minor': balances[-1]['closing'] if balances else None, 'with_upload': partner['id'] if partner else None, 'ai': 'proposal' in kept})
+        'closing_minor': balances[-1]['closing'] if balances else None, 'with_upload': partner['id'] if partner else None, 'ai': 'proposal' in kept, 'coins': len([a for e in mine for a in e['result']['assets']])})
 
 
 def set_columns(db, upload_id, columns, *, actor='web'):
@@ -780,11 +819,11 @@ def propose(db, upload_id, proposal, found=None):
         raise owners.AccessError('AI parsing is off for this person')
     if row['media'] != 'pdf' or row['status'] not in ('unreadable', 'problem'):
         raise UploadError('This upload is not waiting to be read')
-    if not isinstance(proposal, dict) or set(proposal) != {'start', 'end', 'opening', 'closing', 'rows'} or len(proposal['rows']) > MAX_ROWS:
-        raise UploadError('A proposal has start, end, opening, closing and rows')
-    rows = [{'row': n, 'date': r.get('date'), 'description': r.get('description'), 'amount': r.get('amount')} for n, r in enumerate(proposal['rows'], start=1)]
+    if not isinstance(proposal, dict) or not {'start', 'end', 'opening', 'closing', 'rows'} <= set(proposal) <= {'start', 'end', 'opening', 'closing', 'rows', 'coins'} or len(proposal['rows']) > MAX_ROWS:
+        raise UploadError('A proposal has start, end, opening, closing and rows, and coins for a crypto account')
+    rows = [{'row': n, **{k: r.get(k) for k in ('date', 'description', 'amount', 'time', 'movement') if r.get(k)}} for n, r in enumerate(proposal['rows'], start=1)]
     proposal = {**proposal, 'rows': rows, 'basis': 'printed balances, read by AI'}
-    before = {k: v for k, v in json.loads(row['detail_json']).items() if k in ('found', 'matched')}
+    before = {k: v for k, v in json.loads(row['detail_json']).items() if k in ('found', 'matched', 'notes')}
     found = {**(before.get('found') or {}), **(found or {})}
     if not row['account_id']:
         if not found.get('plan'):

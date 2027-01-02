@@ -6,7 +6,7 @@ import { Hint } from "@/components/finance/hint"
 import { LedgerProblem } from "@/components/finance/ledger-problem"
 import { PageHeading } from "@/components/finance/page-heading"
 import { accountType, loadAccountConfig } from "@/lib/finance/account-config"
-import { cardBalances, creditLimits, creditUtilization, listAccounts, listStatements, statementChecklist, nextStatements, settledStatements, statementChecks, statementFacets, statementWaivers, today as ownerToday } from "@/lib/finance/entities"
+import { cardBalances, creditLimits, creditUtilization, listAccounts, listStatements, statementChecklist, nextStatements, settledStatements, statementChecks, statementFacets, statementSnoozes, statementWaivers, today as ownerToday } from "@/lib/finance/entities"
 import { IfCanEdit } from "@/components/finance/can-edit"
 import { UploadButton } from "@/components/finance/uploads/upload-button"
 import { LiveUploads } from "@/components/finance/uploads/upload-steps"
@@ -30,13 +30,13 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
       // Cash on hand never has statements.
       const accounts = (await listAccounts(db)).filter((a) => a.plan !== "CASH_ON_HAND")
       const cardIds = accounts.filter((a) => (a.statements || !presentation[a.id]?.archived) && accountType(a.plan, presentation[a.id]?.type, a.name) === "credit_card").map((a) => a.id)
-      return { all: (await listStatements(db)), checks: (await statementChecks(db)), facets: (await statementFacets(db)), accounts, cardIds, limits: (await creditLimits(db)), balances: (await cardBalances(db, cardIds)), waivers: (await statementWaivers(db)), uploads: (await readUploads(db, 0)), questions: (await readQuestions(db)) }
+      return { all: (await listStatements(db)), checks: (await statementChecks(db)), facets: (await statementFacets(db)), accounts, cardIds, limits: (await creditLimits(db)), balances: (await cardBalances(db, cardIds)), waivers: (await statementWaivers(db)), snoozes: await statementSnoozes(db), uploads: (await readUploads(db, 0)), questions: (await readQuestions(db)) }
     }))
   } catch (error) {
     if (error instanceof LedgerError) return <LedgerProblem message={error.message} />
     throw error
   }
-  const { all, checks, facets, accounts, cardIds, limits, balances, waivers, uploads, questions } = data
+  const { all, checks, facets, accounts, cardIds, limits, balances, waivers, snoozes, uploads, questions } = data
   const stages = uploads.map((u) => uploadStage(u, questions.filter((q) => q.uploadId === u.id).length)).filter((s) => s !== "done" && s !== "dismissed")
   const day = ownerToday()
   const currentMonth = day.slice(0, 7)
@@ -44,11 +44,11 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
   const active = scheduled.filter((a) => !presentation[a.id]?.archived)
 
   // The heading, utilization and next statements always cover every account; filters only narrow the months.
-  const allMonths = statementChecklist(active, all, currentMonth, waivers, day)
+  const allMonths = statementChecklist(active, all, currentMonth, waivers, day, snoozes)
   const missing = allMonths.reduce((sum, m) => sum + m.missing, 0)
   const imported = all.filter((s) => s.kind !== "Exports").length
   const off = [...checks.values()].filter((c) => c.state === "off").length
-  const next = nextStatements(active, all, waivers, day)
+  const next = nextStatements(active, all, waivers, day, snoozes)
   const utilization = creditUtilization(limits, balances, currentMonth)
   const unlimited = accounts.filter((a) => cardIds.includes(a.id) && !limits.get(a.id)?.length)
 
@@ -58,7 +58,7 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
   const inYears = (period: string) => !selection.year.length || selection.year.some((year) => period.startsWith(year))
   const selected = selection.account.length ? scheduled.filter((a) => selection.account.includes(a.id)) : active
   const waitingForFirst = selection.year.length ? [] : selected.filter((a) => !a.firstPeriod && !a.statementsFrom && !withStatements.has(a.id))
-  const months = statementChecklist(selected, all, currentMonth, waivers, day).filter((m) => inYears(m.period))
+  const months = statementChecklist(selected, all, currentMonth, waivers, day, snoozes).filter((m) => inYears(m.period))
   const exports = all.filter((s) => s.kind === "Exports" && (!selection.account.length || selection.account.includes(s.accountId)) && inYears(s.period))
   const sections: FilterSection[] = [
     { key: "year", label: "Year", style: "pills", options: facets.years.map((y) => ({ value: y, label: y })) },
@@ -88,8 +88,8 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
 
       <section aria-labelledby="checklist-heading" className="mb-6">
         <StatementChecklist
-          months={months} accounts={accounts} currentMonth={currentMonth} checks={checks} presentation={presentation}
-          next={selection.account.length ? nextStatements(selected, all, waivers, day) : next}
+          months={months} accounts={accounts} currentMonth={currentMonth} today={day} checks={checks} presentation={presentation}
+          next={selection.account.length ? nextStatements(selected, all, waivers, day, snoozes) : next}
           heading={
             <h2 id="checklist-heading" className="text-base font-semibold">
               <Hint text="Statements by month">
