@@ -24,7 +24,7 @@ export function FinanceMenuItems({ statements }: { statements: number }) {
   return (
     <>
       {ITEMS.map((item) => (
-        <SidebarNavItem key={item.title} item={item.title === "Statements" && statements ? { ...item, title: `Statements (${statements})` } : item} currentUrl={pathname} activeUrl={activeUrl} onSelected={() => setOpenMobile(false)} />
+        <SidebarNavItem key={item.title} item={item.title === "Statements" && statements ? { ...item, badge: { count: statements, label: `${statements} to review` } } : item} currentUrl={pathname} activeUrl={activeUrl} onSelected={() => setOpenMobile(false)} />
       ))}
     </>
   )

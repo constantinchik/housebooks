@@ -5,7 +5,7 @@
 
 1. **Read:** a built-in parser. If none fits and AI parsing is on, the AI reads the text, or page pictures of a scan. Long account and card numbers are masked in the text first.
 2. **Find the account** (`identify.py`), strongest first: the last four digits, a balance that runs on from the neighbouring statement, the account's usual columns, the only account of that kind at that bank. Anything contradictory asks.
-3. **Check:** the rows must add up to the printed balances. The AI gets one retry with the exact gap; nothing is adjusted to fit.
+3. **Check:** the rows must add up to the printed balances. The AI gets one retry with the exact gap; nothing is adjusted to fit. Reading a file again drops the AI's version once a built-in parser can read it.
 4. **Sort:** rules, merchants seen before, Jev, then the AI. The rest becomes questions, one per merchant.
 5. **The person confirms.** Only then is anything imported.
 
@@ -25,6 +25,7 @@ Without AI the same questions are asked, without guesses.
 - Outgoing e-transfers default to spending that needs review; incoming money defaults to income.
 - Interest and fees that appear only in a summary are added when whole printed parts explain the gap exactly. No balancing entries.
 - A **Shakepay card** statement prints no balance. It is accepted only with its wallet statement for the same period, matched by date, amount, count and printed time.
+- In a **Shakepay wallet** statement, cash received from a person ("Receive cash via Shakepay") comes in as spending to review, not income: it often pays back a shared cost, so the person is asked.
 - Crypto quantities are integers of 1e-8. Market values printed with rounding may differ by at most the rounding of their parts, and that is recorded as a warning.
 - Shakepay's full-history export (`shakepay_export.py`) fills periods without a statement; a later statement attaches to those rows.
 - Changing what a parser reads needs a new `VERSION` in `pdf.py`, which makes older plans invalid.

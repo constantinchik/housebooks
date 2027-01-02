@@ -524,11 +524,29 @@ def _friendly(reason):
     return reason
 
 
+def _prefer_parser(db, row):
+    """Drop an AI reading once a built-in parser can read the file (a parser learned its layout since)."""
+    detail = json.loads(row['detail_json'])
+    if row['media'] != 'pdf' or not detail.get('proposal'):
+        return row
+    detail = {k: v for k, v in detail.items() if k == 'matched'}  # what the AI said about the account and its rows goes too
+    try:
+        if row['account_id']:
+            _documents(db, {**row, 'detail_json': canonical(detail)}, _content(row))
+        elif not identify.inspect_pdf(_pages(_content(row)))[1]:
+            return row
+    except (ValueError, OSError):
+        return row
+    db.connection.execute('UPDATE statement_uploads SET detail_json=? WHERE id=?', (canonical(detail), row['id']))
+    return _row(db, row['id'])
+
+
 def read(db, upload_id, root=None):
     """(Re)read an upload and store what was found, for the person to check."""
     row = _row(db, upload_id)
     if row['status'] in ('imported', 'dismissed'):
         return public(row)
+    row = _prefer_parser(db, row)
     try:
         if not row['account_id']:
             asked = _identify(db, row)
