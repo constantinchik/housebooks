@@ -4,9 +4,9 @@ Housebooks grew in one Canadian household. The core (ledger, categories, receipt
 
 | To change | Look at | Good to know |
 |---|---|---|
-| **A bank's PDF statements** | `finance/statements/banks.py`, `pdf.py`, `identify.py` | [Statements](statements.md#built-in-parsers) says what a reader must check. Use invented values in `tests/statement_fixtures.py`. The easiest thing to start with, and until then AI can read the PDFs. |
+| **A bank's PDF statements** | nothing | AI reads them. To improve how, change `prompts/statement_read.md` or `finance/statements/reader.py`, never for one bank only. A [built-in reader](statements.md#built-in-parsers) is only for reading a common bank without AI. |
 | **CSV files** | nothing | Say once which column is which. |
-| **Currency** | `'CAD'` in `finance/statements/`, the allowed currencies in `finance/ledger/schema.py` and `finance/networth/wealth.py`, `web/src/lib/finance/money.ts` | The biggest change. Every upload is counted as Canadian dollars today, so statements in another currency show a wrong sign beside right numbers. Amounts are whole cents, so currencies without cents need care. |
+| **Currency** | `'CAD'` in `finance/statements/`, the allowed currencies in `finance/ledger/schema.py` and `finance/networth/wealth.py`, `web/src/lib/finance/money.ts` | The biggest change, and the one most needed outside Canada. AI refuses statements in another currency (`reader.py`); a CSV is counted as Canadian dollars whatever it says, so it shows a wrong sign beside right numbers. Amounts are whole cents, so currencies without cents need care. |
 | **Registered accounts and their limits** | `finance/networth/registered_limits.py`, `room.py`, the plan names in `finance/ledger/schema.py` | Pure functions with tests in `tests/test_wealth.py`. In a country without them, ignore the room card and use ordinary accounts. |
 | **Live prices** | `KRAKEN` and `YAHOO` in `finance/networth/quotes.py` | One line per symbol, plus the holding that uses it in `finance/networth/wealth.py`. |
 | **Shops and their logos** | Admin → Brands, no code needed | |

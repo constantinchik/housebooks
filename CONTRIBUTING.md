@@ -1,6 +1,6 @@
 # Contributing
 
-You are welcome to change Housebooks, for yourself or for everyone. A reader for your bank or support for your country is especially useful: [Adapting it](docs/adapting.md) shows where to start.
+You are welcome to change Housebooks, for yourself or for everyone. Another currency or support for your country is especially useful: [Adapting it](docs/adapting.md) shows where to start.
 
 1. For anything bigger than a small fix, open an issue first, so we agree on the direction before you spend time on it.
 2. Fork the repository and start a branch from `dev`, where the next version is prepared.
