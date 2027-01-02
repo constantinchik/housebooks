@@ -61,6 +61,11 @@ export async function readUploadAgain(id: number): Promise<UploadResult> {
   return call("/uploads/read", { id })
 }
 
+/** Answers what the AI asked about a statement it got stuck on; it is read again with the answer. */
+export async function tellUpload(id: number, text: string): Promise<UploadResult> {
+  return call("/uploads/tell", { id, text })
+}
+
 /** What a merchant was (a category or a type), or null to skip it. Remembering makes it a rule. */
 export async function answerQuestion(id: number, value: string | null, remember: boolean): Promise<UploadResult> {
   return call("/uploads/answer", value === null ? { id, skip: true } : { id, value, remember })

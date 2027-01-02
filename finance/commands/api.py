@@ -37,6 +37,7 @@ ROUTES = {
     '/brands/save': 'Change or add a brand (admin): {"id","name?","match?":[names],"color?":"#rrggbb","hidden?":bool,"data_base64?","logo?":null}',
     '/brands/reset': 'Undo the changes to a brand, or remove an added one (admin): {"id"}',
     '/uploads/read': 'Read an uploaded statement again, e.g. after a parser fix: {"id"}',
+    '/uploads/tell': 'Answer what the AI asked about a statement it could not read, then it is read again: {"id","text"}',
     '/uploads/import': 'Import an upload that is ready, with its Shakepay pair; only when its person asked: {"id"}',
     '/wealth/room': 'Contribution room for a person: {"person_id"}',
     '/wealth/manual': 'Hand-entered value: {"person_id","key":"emergency_target","value":{...cents},"as_of"}',

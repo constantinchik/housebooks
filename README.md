@@ -66,7 +66,7 @@ None of this is meant to stay that way. If you live elsewhere, **you are welcome
 
 | Built in, no AI | Everything else |
 |---|---|
-| CIBC and RBC bank accounts, CIBC Visa, RBC and Walmart Mastercard, Shakepay card and wallet (PDF); Amex and Wealthsimple (CSV) | Other CSVs: say once which column is which.<br>Other PDFs and scans: read by AI if you turn it on. |
+| CIBC and RBC bank accounts, CIBC Visa, RBC and Walmart Mastercard, Shakepay card and wallet (PDF); Amex and Wealthsimple (CSV) | Other CSVs: say once which column is which.<br>PDFs and scans from any other bank: read by AI with your ChatGPT plan if you turn it on, and checked against the printed balances. |
 
 ## Try it in a few minutes
 

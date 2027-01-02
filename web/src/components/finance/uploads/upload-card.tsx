@@ -18,6 +18,7 @@ import { foundLabel, periodText, type UploadStage } from "@/lib/finance/upload-s
 import { AccountChoice, ChangeAccount, type UploadAccount } from "./account-choice"
 import { ColumnsDialog } from "./columns-dialog"
 import { QuestionList } from "./questions"
+import { TellForm } from "./tell-form"
 import { currentStep, UploadSteps } from "./upload-steps"
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
@@ -52,7 +53,7 @@ export function UploadCard({ upload, stage, questions, accounts, admin }: { uplo
   const retry = failed && (upload.status === "problem" || Boolean(upload.ai_can)) // a damaged or locked file stays that way
   const status = imported ? `${plural(upload.added ?? 0, "transaction")} added`
     : upload.job ? step?.detail || "Working on it"
-    : upload.status === "ready" ? [plural(adding, "new transaction"), here ? `${here} already here` : null, upload.closing_minor != null ? `adds up to ${formatCents(upload.closing_minor, "CAD")}` : null].filter(Boolean).join(" · ")
+    : upload.status === "ready" ? [plural(adding, "new transaction"), here ? `${here} already here` : null, upload.coins ? plural(upload.coins, "coin movement") : null, upload.closing_minor != null ? `adds up to ${formatCents(upload.closing_minor, "CAD")}` : null].filter(Boolean).join(" · ")
     : null
   const importButton = (className: string) => upload.status === "ready" && !upload.job
     ? <Button size="sm" className={className} disabled={pending} onClick={() => run(() => importUpload(upload.id, skip))}>{pending ? "Importing…" : adding ? `Import ${adding}` : "Import"}</Button> : null
@@ -96,12 +97,13 @@ export function UploadCard({ upload, stage, questions, accounts, admin }: { uplo
         <div className="grid gap-2">
           <p className="flex items-start gap-2 text-sm"><CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden /><span className="min-w-0 wrap-anywhere"><span className="font-medium">{upload.reason ?? "It can’t be read"}.</span>{" "}
             <span className="text-muted-foreground">{upload.status === "unreadable" && upload.media === "pdf" && upload.ai_can && !upload.aiOn ? (admin ? "Turn on AI statement parsing under Admin → People, or use your bank’s CSV download." : "Ask the admin to turn on AI statement parsing for you, or use your bank’s CSV download.") : /damaged/.test(upload.reason ?? "") ? "Download it again from your bank and upload that copy." : null}</span></span></p>
+          {upload.ask && upload.aiOn ? <TellForm key={upload.ask.question} id={upload.id} ask={upload.ask} /> : null}
           {!upload.accountId && /Choose the account/.test(upload.reason ?? "") ? <AccountChoice upload={upload} accounts={accounts} /> : null}
         </div>
       ) : null}
 
       {upload.status === "ready" && !upload.job ? <>
-        {upload.ai ? <p className="text-xs text-warning">Read by AI: compare a few transactions with the file first.</p> : null}
+        {upload.ai ? <p className={`text-xs ${upload.closing_minor == null ? "text-warning" : "text-muted-foreground"}`}>{upload.closing_minor == null ? "Read by AI, and the file prints no balance to check it against: compare the transactions with the file first." : "Read by AI. Every row adds up to the balances in the file."}</p> : null}
         {upload.with_upload ? <p className="text-xs text-muted-foreground">Imports together with the matching Shakepay statement.</p> : null}
         {upload.lookalikes ? <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={skip} onCheckedChange={(v) => setSkip(v === true)} /><span>Skip {plural(upload.lookalikes, "row")} with the same date and amount as a transaction you already have</span></label> : null}
       </> : null}

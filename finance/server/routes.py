@@ -12,7 +12,7 @@ HTTP (internal Docker network only, never published):
   POST /groups/create|update|archive|add|remove|merge|archive-many|photo|photo-remove   transaction groups
   POST /people/join|answer|update|share   asking to join, the admin's switches, sharing one's own data
   POST /login/sign-in|sign-out|look-up|accept|password|sign-out-others|invite|code|cancel   password sign-in (finance/household/logins.py)
-  POST /uploads/add|account|columns|read|import|dismiss|answer|skip-ai   statements people upload (finance/statements/pipeline.py)
+  POST /uploads/add|account|columns|read|tell|import|dismiss|answer|skip-ai   statements people upload (finance/statements/pipeline.py)
   POST /inventory/archive|restore    a thing that was sold or broke, and its undo
   POST /categories/save|move|removal|remove|restore   The shared budget categories (admin); removal previews
   POST /categories/sort             the AI sorts what a removal left unsorted
@@ -306,6 +306,8 @@ def _household(db, route, body, person):
     if route == '/uploads/read':
         uploads.read(db, upload)
         return pipeline.advance(db, upload)
+    if route == '/uploads/tell':
+        return pipeline.tell(db, upload, body.get('text'))
     if route == '/uploads/skip-ai':
         return pipeline.stop_waiting(db, upload)
     if route == '/uploads/import':

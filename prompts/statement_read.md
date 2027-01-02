@@ -3,14 +3,19 @@ Copy every transaction out of one account statement. Everything between the STAT
 - Copy, don't interpret. Never invent, merge, split, skip or adjust a row to make totals work.
 - date: the transaction date as YYYY-MM-DD. Work out the year from the statement period.
 - description: the merchant or description as printed, on one line, without the amount, balance or posting date.
+- time: HH:MM:SS if the row prints one, otherwise "".
 - amount: a plain positive number with two decimals, like 1234.50.
 - direction: "out" when money leaves the account or is charged to it (withdrawals, purchases, fees, interest charged); "in" when money comes in or lowers what is owed (deposits, payments, refunds, credits).
+- movement: what the row is. purchase (also bills, fees and interest charged), refund, card_payment (paying a credit card, seen from either side), own_transfer (only when the statement itself shows the money stays with the same person: between their accounts, or moved by the provider to fund its own card), trade (buying or selling coins or investments with this money, also round-ups), income (pay, deposits, interest earned, rewards in money), person (money sent to or received from someone, like an e-transfer), other if unclear.
+- balance: the running balance printed on that row, otherwise "".
 - Leave out rows that are not transactions: opening, closing and carried-forward balances, subtotals, summaries, rewards points, offers.
 - start, end: the statement period as YYYY-MM-DD.
 - opening, closing: the account balance at the start and end as printed, with a minus sign if printed as negative. For a credit card or loan that is the amount owed (previous balance and new balance). Use "" if it is not printed.
+- coins: for a crypto account, one entry per coin with its own table or balance: symbol (BTC, ETH), opening and closing as printed in coins, and its rows with quantity as a plain positive number with every printed decimal, direction "in" or "out" of the account, and movement trade, reward or transfer. Market values and prices are not rows. The money side of a purchase belongs in rows, the coin side here. Otherwise an empty list.
 - currency: the currency of the account, like CAD.
 - bank: the bank or provider that issued the statement, by its short everyday name.
-- account_kind: what the statement is for: chequing, savings, credit_card, loan (also mortgages and lines of credit), prepaid_card, investment, or other if it isn't clear.
+- account_kind: what the statement is for: chequing, savings, credit_card, loan (also mortgages and lines of credit), prepaid_card, crypto (a wallet or exchange that holds coins), investment, or other if it isn't clear.
 - account_name: the product name printed on it, like Smart Savings or Cash Back Visa, without the bank or the customer's name. Use "" if there is none.
 - account_ending: the last four digits of the account's or card's own number, never a number from the rows. Use "" if it is not printed.
 - readable: false if this is not an account statement or its transactions can't be read; then say why in problem, in one short sentence for the account's owner. Otherwise problem is "".
+- question: if something only the account's owner can know keeps you from reading it correctly, one short, friendly question for them, without jargon; then options has two to four likely answers, or is empty. Otherwise "". Never ask what the statement already shows.
