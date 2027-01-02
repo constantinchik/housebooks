@@ -12,7 +12,7 @@ export type OverrideState =
   | { step: "decide"; conflicts: RuleConflict[]; sha256: string; count: number; merchantKey: string; error?: string }
   | { step: "done"; message: string }
 
-const KINDS = ["spending", "income", "internal_transfer", "card_settlement", "asset_acquisition", "asset_disposal"] as const
+const KINDS = ["spending", "income", "internal_transfer", "card_settlement", "asset_acquisition", "asset_disposal", "not_real"] as const
 const SCOPES: readonly Scope[] = ["transaction", "merchant", "merchant_rule"]
 const RULE_MODES = ["append", "first", "replace", "skip"] as const
 

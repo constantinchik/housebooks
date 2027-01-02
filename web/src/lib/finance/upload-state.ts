@@ -3,8 +3,9 @@ import type { Upload } from "./household"
 /** Where an upload stands: it needs an answer, it can be imported, it is being worked on, or it is finished. */
 export type UploadStage = "you" | "ready" | "working" | "done" | "dismissed"
 
-export function uploadStage(u: Pick<Upload, "status" | "job">, questions: number): UploadStage {
+export function uploadStage(u: Pick<Upload, "status" | "job" | "fix">, questions: number): UploadStage {
   if (u.status === "dismissed") return "dismissed"
+  if (u.status === "imported" && (u.fix?.state === "asks" || u.fix?.state === "proposed") && !u.job) return "you"
   if (u.status === "imported") return questions ? "you" : "done"
   if (u.job) return "working"
   return u.status === "ready" && !questions ? "ready" : "you"
@@ -17,10 +18,9 @@ export function byStage<T extends { id: number; stage: UploadStage }>(a: T, b: T
   return ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || b.id - a.id
 }
 
-/** Finished uploads by the period they cover, latest first; one without a period counts from its upload day. */
-export function byPeriod(a: Pick<Upload, "id" | "start" | "end" | "createdAt">, b: Pick<Upload, "id" | "start" | "end" | "createdAt">): number {
-  const end = (u: typeof a) => u.end ?? u.createdAt.slice(0, 10)
-  return end(b).localeCompare(end(a)) || (b.start ?? "").localeCompare(a.start ?? "") || b.id - a.id
+/** Finished uploads, the one added last first. */
+export function byUpload(a: Pick<Upload, "id" | "createdAt">, b: Pick<Upload, "id" | "createdAt">): number {
+  return b.createdAt.localeCompare(a.createdAt) || b.id - a.id
 }
 
 export function stageSummary(stages: UploadStage[]): string {

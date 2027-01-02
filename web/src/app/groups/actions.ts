@@ -11,7 +11,7 @@ export type ActionResult = { ok?: boolean; error?: string; message?: string; id?
 
 const GROUP_ID = /^G\d{4,}$/
 const TX_ID = /^T\d{4,}$/
-const KINDS = ["spending", "income", "internal_transfer", "card_settlement", "asset_acquisition", "asset_disposal"]
+const KINDS = ["spending", "income", "internal_transfer", "card_settlement", "asset_acquisition", "asset_disposal", "not_real"]
 
 function text(form: FormData, name: string): string {
   const value = form.get(name)

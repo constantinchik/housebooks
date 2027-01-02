@@ -12,7 +12,7 @@ from .categories import STARTING, plausible
 from .merchants import merchant_key, validate_rules
 from finance.ledger.storage import digest
 
-EXCLUDED_KINDS = ("income", "internal_transfer", "asset_acquisition", "asset_disposal")
+EXCLUDED_KINDS = ("income", "internal_transfer", "asset_acquisition", "asset_disposal", "not_real")
 REQUIRED = ("Date", "Date Processed", "Description", "Amount")
 
 

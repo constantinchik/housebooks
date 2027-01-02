@@ -11,9 +11,11 @@ import { AccountMark } from "@/components/finance/entity"
 import { ShowMore } from "@/components/finance/show-more"
 import { Button } from "@/components/ui/button"
 import type { Upload, UploadQuestion } from "@/lib/finance/household"
-import { byPeriod, byStage, periodText, stageSummary, uploadStage } from "@/lib/finance/upload-state"
+import { byStage, byUpload, periodText, stageSummary, uploadStage } from "@/lib/finance/upload-state"
+import { shortDate } from "@/lib/finance/days"
 import { cn } from "@/lib/utils"
 import type { UploadAccount } from "./account-choice"
+import { CorrectButton, Correction } from "./correction"
 import { StatementLinks, UploadCard } from "./upload-card"
 import { LiveUploads } from "./upload-steps"
 
@@ -28,7 +30,7 @@ export function UploadsBoard({ uploads, questions, accounts, admin, account }: {
     return { id: upload.id, upload, questions: mine, stage: uploadStage(upload, mine.length) }
   }).sort(byStage)
   const open = items.filter((i) => i.stage !== "done" && i.stage !== "dismissed")
-  const done = items.filter((i) => i.stage === "done").sort((a, b) => byPeriod(a.upload, b.upload))
+  const done = items.filter((i) => i.stage === "done").sort((a, b) => byUpload(a.upload, b.upload))
   const dismissed = items.filter((i) => i.stage === "dismissed")
   const importable = open.filter((i) => i.upload.status === "ready" && !i.upload.job).map((i) => i.upload)
   const byAi = importable.filter((u) => u.ai).length
@@ -54,16 +56,19 @@ export function UploadsBoard({ uploads, questions, accounts, admin, account }: {
 
       {done.length ? (
         <section aria-labelledby="done-uploads" className="mt-6">
-          <h2 id="done-uploads" className="mb-2 text-base font-semibold">Imported</h2>
+          <h2 id="done-uploads" className="mb-2 text-base font-semibold">Recent uploads</h2>
           <ShowMore as="ul" visible={8} noun="more" className="divide-y rounded-lg border">
             {done.map(({ upload: u }) => {
               const a = accounts.find((x) => x.id === u.accountId)
               return (
-                <li key={u.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+                <li key={u.id} className="grid gap-2 px-3 py-2.5 text-sm">
+                  <div className="flex items-center gap-3">
                   <span className="flex w-8 shrink-0 justify-center">{a ? <AccountMark id={a.id} institution={a.institution} presentation={a.look} /> : null}</span>
                   <div className="min-w-0 flex-1"><div className="wrap-anywhere font-medium">{name(u)} <span className="font-normal text-muted-foreground">{[periodText(u.start, u.end)].filter(Boolean).map((p) => `· ${p}`)}</span></div>
-                    <div className="wrap-anywhere text-xs text-muted-foreground">{u.added ?? 0} added · {u.filename}</div></div>
-                  <span className="shrink-0 max-sm:max-w-28"><StatementLinks upload={u} /></span>
+                    <div className="wrap-anywhere text-xs text-muted-foreground">{[`Uploaded ${shortDate(u.uploadedOn)}`, `${u.added ?? 0} added`, u.filename].join(" · ")}</div></div>
+                  <span className="flex shrink-0 items-center gap-x-3 gap-y-1.5 max-sm:max-w-28 max-sm:flex-col max-sm:items-end"><StatementLinks upload={u} /><CorrectButton upload={u} title={name(u)} /></span>
+                  </div>
+                  <Correction upload={u} />
                 </li>
               )
             })}

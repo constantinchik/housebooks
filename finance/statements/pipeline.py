@@ -21,7 +21,7 @@ import threading
 
 from finance.household import admin
 from finance.services import ai, vault
-from . import identify, uploads
+from . import corrections, identify, uploads
 from finance.networth import wealth
 from finance.sorting.categorize import PERSONAL
 from finance.sorting.categories import STARTING
@@ -217,7 +217,9 @@ def tell(db, upload_id, text):
 def stop_waiting(db, upload_id):
     """Go on without the AI: what it hasn't placed becomes a plain question."""
     row = uploads._row(db, upload_id)
-    if row['job'] and row['status'] == 'ready':
+    if row['job'] and row['status'] == 'imported':
+        corrections.give_up(db, upload_id, 'Stopped. Nothing was changed.')
+    elif row['job'] and row['status'] == 'ready':
         _finish(db, upload_id, _unplaced(db, upload_id), {})
     elif row['job']:
         db.connection.execute('UPDATE statement_uploads SET job=NULL, job_id=NULL WHERE id=?', (upload_id,))
@@ -290,6 +292,8 @@ def _claim(db, now=None):
         stop_waiting(db, row['id'])
         return None
     db.connection.execute("UPDATE statement_uploads SET job='running', job_tries=job_tries+1 WHERE id=?", (row['id'],))
+    if row['status'] == 'imported':
+        return dict(row)
     _step(db, row['id'], 'read' if row['status'] == 'unreadable' else 'categorize', 'running',
           'The AI is reading it' if row['status'] == 'unreadable' else 'Looking up merchants')
     return dict(row)
@@ -308,7 +312,10 @@ def _later(db, job, error):
         minutes, text = waits.get(error.code, (1, 'The AI had a problem; trying again'))
         after = (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat()
         db.connection.execute("UPDATE statement_uploads SET job='queued', job_after=?, job_tries=job_tries-? WHERE id=?", (after, int(error.code in waits), job['id']))
-        _step(db, job['id'], step, 'waiting', text)
+        if job['status'] != 'imported':
+            _step(db, job['id'], step, 'waiting', text)
+    elif job['status'] == 'imported':
+        corrections.give_up(db, job['id'], 'The AI had a problem, and nothing was changed. Try again.')
     else:
         stop_waiting(db, job['id'])
 
@@ -319,13 +326,18 @@ def run_next(open_db, lock, *, ask=ai.ask, jev=None):
         job = _claim(db)
         if not job:
             return False
-        if job['status'] == 'unreadable':
+        if job['status'] == 'imported':
+            pass
+        elif job['status'] == 'unreadable':
             content, account, before = uploads._content(job), job['account_id'], json.loads(job['detail_json'])
             plan, institution = (uploads.plan_of(db, account), db.account(account)['institution']) if account else (None, None)
         else:
             merchants, categories = _unplaced(db, job['id']), db.categories
             key = vault.get(db, 'typesafe-key') if os.environ.get('FINANCE_SECRETS_KEY_FILE') else os.environ.get('TYPESAFE_API_KEY')
     try:
+        if job['status'] == 'imported':
+            corrections.work(open_db, lock, job, _still, ask=ask)
+            return True
         if job['status'] == 'unreadable':
             asked = {}
             try:

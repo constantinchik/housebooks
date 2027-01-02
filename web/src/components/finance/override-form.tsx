@@ -8,7 +8,7 @@ import { applyOverride, renameTransaction, type OverrideState, type RenameState,
 import { useCategories } from "@/components/finance/category-marks"
 import { NOT_SPENDING_LABELS, type Categories } from "@/lib/finance/categories"
 
-const KINDS = ["spending", "card_settlement", "internal_transfer", "income", "asset_acquisition", "asset_disposal"] as const
+const KINDS = ["spending", "card_settlement", "internal_transfer", "income", "asset_acquisition", "asset_disposal", "not_real"] as const
 const kindLabel = (kind: string) => (kind === "spending" ? "Spending" : (NOT_SPENDING_LABELS[kind] ?? kind))
 
 const field =

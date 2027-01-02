@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils"
 import { Field, Status } from "./form-bits"
 
 export type RuleAccount = { id: string; name: string }
-const KINDS = ["spending", "income", "internal_transfer", "card_settlement", "asset_acquisition", "asset_disposal"] as const
+const KINDS = ["spending", "income", "internal_transfer", "card_settlement", "asset_acquisition", "asset_disposal", "not_real"] as const
 const kindLabel = (kind: string) => (kind === "spending" ? "Spending" : NOT_SPENDING_LABELS[kind] ?? kind)
 const MODES: [RuleMode, string][] = [["merchant", "Merchant is"], ["contains", "Description contains"], ["pattern", "Matches pattern (advanced)"]]
 

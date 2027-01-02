@@ -12,7 +12,7 @@ HTTP (internal Docker network only, never published):
   POST /groups/create|update|archive|add|remove|merge|archive-many|photo|photo-remove   transaction groups
   POST /people/join|answer|update|share   asking to join, the admin's switches, sharing one's own data
   POST /login/sign-in|sign-out|look-up|accept|password|sign-out-others|invite|code|cancel   password sign-in (finance/household/logins.py)
-  POST /uploads/add|account|columns|read|tell|import|dismiss|answer|skip-ai   statements people upload (finance/statements/pipeline.py)
+  POST /uploads/add|account|columns|read|tell|import|dismiss|answer|skip-ai|correct|correct-rows|correct-undo   statements people upload (finance/statements/pipeline.py)
   POST /inventory/archive|restore    a thing that was sold or broke, and its undo
   POST /categories/save|move|removal|remove|restore   The shared budget categories (admin); removal previews
   POST /categories/sort             the AI sorts what a removal left unsorted
@@ -237,7 +237,7 @@ def _household(db, route, body, person):
     """People and what they may use (admin), sharing, uploaded statements and Google connections (each person's own)."""
     from finance.services import ai
     from finance.mail import google_mail
-    from finance.statements import pipeline, uploads
+    from finance.statements import corrections, pipeline, uploads
     actor = _actor(body)
     if route == '/people/answer':
         return admin.answer_request(db, person, body.get('request'), body.get('approve') is True, name=body.get('name'), actor=actor)
@@ -308,6 +308,12 @@ def _household(db, route, body, person):
         return pipeline.advance(db, upload)
     if route == '/uploads/tell':
         return pipeline.tell(db, upload, body.get('text'))
+    if route == '/uploads/correct':
+        return corrections.ask_for(db, upload, body.get('text'), actor=actor)
+    if route == '/uploads/correct-rows':
+        return corrections.decide(db, upload, body.get('apply') is True, actor=actor)
+    if route == '/uploads/correct-undo':
+        return corrections.undo(db, upload, actor=actor)
     if route == '/uploads/skip-ai':
         return pipeline.stop_waiting(db, upload)
     if route == '/uploads/import':

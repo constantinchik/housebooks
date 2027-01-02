@@ -176,7 +176,7 @@ Your files, backups and the app's own passwords are in the `data` folder. **Copy
 
 - The ledger, statements and backups stay on your computer. Only the optional services below ever see part of them.
 - Price lookups send ticker symbols only, never amounts or names.
-- With AI on, statement text or page pictures go to ChatGPT with long account and card numbers masked in the text. Merchant names also go to Jev if you set it up. Sorting never includes the names of people you send money to.
+- With AI on, statement text or page pictures go to ChatGPT with long account and card numbers masked in the text. So does what you write when you correct an import, with that statement's transactions. Merchant names also go to Jev if you set it up. Sorting never includes the names of people you send money to.
 - Gmail access is read-only. Senders and subjects go to Jev to find purchase emails. Gmail tokens are stored encrypted.
 - The AI container cannot reach the ledger, because a statement is text from outside and could contain instructions.
 

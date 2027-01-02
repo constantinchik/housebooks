@@ -120,7 +120,7 @@ const EXPORT_ONLY = `EXISTS (SELECT 1 FROM transaction_sources ts JOIN sources s
 
 /** Net CAD change from export-only rows after a statement (ledger sign: positive = money out). */
 async function exportCashAfter(db: Db, accountId: string, after: string): Promise<{ minor: number; last: string | null }> {
-  const row = (await db.prepare(`SELECT -COALESCE(SUM(t.amount_minor), 0) AS v, MAX(t.date) AS last FROM transactions t WHERE t.account_id = ? AND t.date > ? AND ${EXPORT_ONLY}`).get(accountId, after)) as Row
+  const row = (await db.prepare(`SELECT -COALESCE(SUM(t.amount_minor), 0) AS v, MAX(t.date) AS last FROM transactions t WHERE t.account_id = ? AND t.date > ? AND t.kind <> 'not_real' AND ${EXPORT_ONLY}`).get(accountId, after)) as Row
   return { minor: n(row.v), last: row.last ? String(row.last) : null }
 }
 
