@@ -203,7 +203,7 @@ function nextPeriod(period: string): string {
 }
 
 export type ChecklistStatus = "added" | "missing" | "upcoming" | "settled"
-export type ChecklistItem = { accountId: string; status: ChecklistStatus; statements: StatementRow[]; waiver?: StatementWaiver }
+export type ChecklistItem = { accountId: string; status: ChecklistStatus; statements: StatementRow[]; waiver?: StatementWaiver; /** Not overdue before this day ("YYYY-MM-DD"). */ snoozedUntil?: string }
 export type ChecklistMonth = { period: string; items: ChecklistItem[]; added: number; missing: number; upcoming: number; settled: number }
 
 export type WaiverReason = "no_activity" | "unavailable" | "other"
@@ -224,6 +224,12 @@ function ownerDay(timestamp: string): string | undefined {
 export async function statementWaivers(db: Db): Promise<Map<string, StatementWaiver>> {
   const rows = (await db.prepare("SELECT account_id, period, reason, note, created_at FROM statement_waivers").all()) as { account_id: string; period: string; reason: WaiverReason; note: string | null; created_at: string }[]
   return new Map(rows.map((r) => [`${r.account_id} ${r.period}`, { reason: r.reason, note: r.note ?? undefined, settledAt: ownerDay(r.created_at) }]))
+}
+
+/** Months whose statement isn't out yet, keyed "account period", with the day ("YYYY-MM-DD") they count as overdue again. */
+export async function statementSnoozes(db: Db): Promise<Map<string, string>> {
+  const rows = (await db.prepare("SELECT account_id, period, until FROM statement_snoozes").all()) as { account_id: string; period: string; until: string }[]
+  return new Map(rows.map((r) => [`${r.account_id} ${r.period}`, r.until]))
 }
 
 export type SettledStatement = { accountId: string; period: string; waiver: StatementWaiver }
@@ -265,7 +271,8 @@ export type ChecklistAccount = { id: string; firstPeriod?: string; statementsFro
  * One row per statement month (newest first), listing every account that issues statements: each is
  * expected from its first statement (or its configured start, if earlier or none is in yet), every
  * `statementEvery` months. A month without its statement is missing once the month is over, and
- * upcoming until its predicted closing date has passed (or month-end without history).
+ * upcoming until its predicted closing date has passed (or month-end without history). A snoozed
+ * month is upcoming until its snooze ends.
  */
 export function statementChecklist(
   accounts: readonly ChecklistAccount[],
@@ -273,6 +280,7 @@ export function statementChecklist(
   currentMonth: string,
   waivers: ReadonlyMap<string, StatementWaiver> = new Map(),
   day = `${currentMonth}-01`,
+  snoozes: ReadonlyMap<string, string> = new Map(),
 ): ChecklistMonth[] {
   const tracked = accounts.flatMap((a) => {
     const start = [a.firstPeriod, a.statementsFrom].filter((p): p is string => Boolean(p)).sort()[0]
@@ -294,8 +302,10 @@ export function statementChecklist(
         const waiver = found.length ? undefined : waivers.get(`${a.id} ${period}`)
         const closes = predictedClose(period, (endsByAccount.get(a.id) ?? []).map((s) => s.periodEnd!).sort())
         const overdue = period < currentMonth || (closes !== undefined && closes < day)
-        const status = found.length ? "added" : waiver ? "settled" : overdue ? "missing" : "upcoming"
-        return [{ accountId: a.id, statements: found, status, waiver }]
+        const until = found.length || waiver ? undefined : snoozes.get(`${a.id} ${period}`)
+        const snoozedUntil = until && until > day ? until : undefined
+        const status = found.length ? "added" : waiver ? "settled" : overdue && !snoozedUntil ? "missing" : "upcoming"
+        return [{ accountId: a.id, statements: found, status, waiver, snoozedUntil }]
       })
     const count = (status: ChecklistStatus) => items.filter((i) => i.status === status).length
     if (items.length) months.push({ period, items, added: count("added"), missing: count("missing"), upcoming: count("upcoming"), settled: count("settled") })
@@ -311,6 +321,8 @@ export type NextStatement = {
   closes?: string
   /** Closed already (by the prediction): it should be online to download. */
   ready: boolean
+  /** Snoozed: not overdue before this day, which then stands in `closes` too. */
+  snoozedUntil?: string
 }
 
 function lastDay(period: string): number {
@@ -342,6 +354,7 @@ export function nextStatements(
   statements: readonly StatementRow[],
   waivers: ReadonlyMap<string, StatementWaiver>,
   today: string,
+  snoozes: ReadonlyMap<string, string> = new Map(),
 ): NextStatement[] {
   const result: NextStatement[] = []
   for (const account of accounts) {
@@ -355,6 +368,11 @@ export function nextStatements(
       for (let i = 0; i < every; i++) period = nextPeriod(period)
     }
     const ends = own.flatMap((s) => (s.periodEnd ? [s.periodEnd] : [])).sort()
+    const until = snoozes.get(`${account.id} ${period}`)
+    if (until && until > today) {
+      result.push({ accountId: account.id, period, closes: until, ready: false, snoozedUntil: until })
+      continue
+    }
     const closes = predictedClose(period, ends)
     result.push({ accountId: account.id, period, closes, ready: closes !== undefined && closes < today })
   }
@@ -592,7 +610,7 @@ export type AccountSummary = {
 export type AccountEnding = { ending: string; /** Month of the newest statement showing it. */ seen: string | null }
 
 /** `month` is the current month ("YYYY-MM"); months before it without a statement are missing. */
-export async function listAccounts(db: Db, month = currentMonth()): Promise<AccountSummary[]> {
+export async function listAccounts(db: Db, month = currentMonth(), day = currentDay()): Promise<AccountSummary[]> {
   const accounts = (await db
     .prepare(
       `SELECT a.id, a.institution, a.name, p.plan,
@@ -613,6 +631,7 @@ export async function listAccounts(db: Db, month = currentMonth()): Promise<Acco
   const limits = (await creditLimits(db))
   const numbers = (await db.prepare("SELECT account_id, ending, seen FROM account_numbers WHERE ending <> '' ORDER BY account_id, seen DESC NULLS LAST, ending").all()) as { account_id: string; ending: string; seen: string | null }[]
   const waivers = (await statementWaivers(db))
+  const snoozes = await statementSnoozes(db)
   const owners = new Map(((await db.prepare("SELECT account_id, person_id FROM account_owners ORDER BY share_bp DESC, person_id DESC").all()) as { account_id: string; person_id: string }[]).map((r) => [r.account_id, r.person_id]))
   return accounts.map((account) => {
     const own = account.plan === "CASH_ON_HAND" ? [] : statements.filter((s) => s.account_id === account.id)
@@ -638,7 +657,7 @@ export async function listAccounts(db: Db, month = currentMonth()): Promise<Acco
       lastPeriod: periods[periods.length - 1],
       // Same rule as the statement checklist: every expected month from the first statement to the last finished one.
       missing: periods.length
-        ? statementChecklist([{ id: account.id, firstPeriod: periods[0], statementEvery: account.every ?? undefined }], own.map((s) => ({ accountId: account.id, period: s.period, kind: "Statements" }) as StatementRow), month, waivers)
+        ? statementChecklist([{ id: account.id, firstPeriod: periods[0], statementEvery: account.every ?? undefined }], own.map((s) => ({ accountId: account.id, period: s.period, kind: "Statements" }) as StatementRow), month, waivers, day, snoozes)
             .flatMap((m) => (m.missing ? [m.period] : []))
             .reverse()
         : [],

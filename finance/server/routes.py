@@ -422,6 +422,9 @@ def _wealth(db, route, body):
     if route == '/wealth/statement-waiver':
         return wealth.set_statement_waiver(db, person, body.get('account_id'), body.get('period'), body.get('reason'), body.get('note'),
                                            remove=body.get('remove') is True, actor=actor)
+    if route == '/wealth/statement-snooze':
+        return wealth.set_statement_snooze(db, person, body.get('account_id'), body.get('period'), body.get('until'),
+                                           remove=body.get('remove') is True, actor=actor)
     if route == '/wealth/manual':
         wealth.set_manual(db, person, body.get('key'), body.get('value'), body.get('as_of'), actor=actor)
         return {'key': body.get('key')}

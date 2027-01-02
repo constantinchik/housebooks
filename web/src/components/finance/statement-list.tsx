@@ -7,18 +7,13 @@ import { Hint } from "@/components/finance/hint"
 import { Tip } from "@/components/finance/tip"
 import { ShowMore } from "@/components/finance/show-more"
 import { StatementMonths } from "@/components/finance/statement-months"
-import { SettleMonthDialog, UnsettleMonthButton } from "@/components/finance/settle-month-dialog"
+import { OverdueActions, UnsettleMonthButton, UnsnoozeMonthButton } from "@/components/finance/settle-month-dialog"
 import type { AccountPresentation } from "@/lib/finance/account-config"
 import { WAIVER_LABELS, type ChecklistItem, type ChecklistMonth, type NextStatement, type SettledStatement, type StatementCheck, type StatementRow } from "@/lib/finance/entities"
+import { shortDate } from "@/lib/finance/days"
 import { formatCents } from "@/lib/finance/money"
 
 const EXPORTS = "exports"
-
-/** "2027-01-03" → "Jan 3". */
-export function shortDate(day: string): string {
-  const [year, month, date] = day.split("-").map(Number)
-  return new Intl.DateTimeFormat("en-CA", { month: "short", day: "numeric", timeZone: "UTC" }).format(Date.UTC(year, month - 1, date))
-}
 
 function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
@@ -82,7 +77,7 @@ function monthSummary(month: ChecklistMonth, checks: Map<number, StatementCheck>
   return { text: month.settled ? `All ${total} done · ${month.settled} without a statement` : `All ${total} added`, tone: "bg-success-soft text-success" }
 }
 
-function ChecklistRow({ item, account, period, checks, presentation, next, title }: { item: ChecklistItem; account: Named; period: string; checks: Map<number, StatementCheck>; presentation: Record<string, AccountPresentation>; next?: NextStatement; /** Shown instead of the account, on the account's own page. */ title?: string }) {
+function ChecklistRow({ item, account, period, checks, presentation, next, today, title }: { item: ChecklistItem; account: Named; period: string; today: string; checks: Map<number, StatementCheck>; presentation: Record<string, AccountPresentation>; next?: NextStatement; /** Shown instead of the account, on the account's own page. */ title?: string }) {
   const look = presentation[account.id]
   const name = accountLabel(account.name, look)
   const mark = title ? null : <AccountMark id={account.id} institution={account.institution} presentation={look} />
@@ -101,11 +96,13 @@ function ChecklistRow({ item, account, period, checks, presentation, next, title
             {missing
               ? next?.period === period && next.closes ? `Missing · closed ${shortDate(next.closes)}` : "Missing"
               : settled && item.waiver ? (item.waiver.note ? `${WAIVER_LABELS[item.waiver.reason]} · ${item.waiver.note}` : WAIVER_LABELS[item.waiver.reason])
+              : item.snoozedUntil ? `Snoozed until ${shortDate(item.snoozedUntil)}`
               : next?.period === period && next.closes ? `${next.ready ? "Closed" : "Closes"} ${shortDate(next.closes)}${next.ready ? " · should be online" : ""}` : "Not due yet"}
             <span className="sr-only">: {when}</span>
           </span>
         </span>
-        {missing ? <SettleMonthDialog accountId={account.id} accountName={name} period={period} periodLabel={when} />
+        {missing ? <OverdueActions accountId={account.id} accountName={name} period={period} periodLabel={when} today={today} />
+          : item.snoozedUntil ? <UnsnoozeMonthButton accountId={account.id} accountName={name} period={period} periodLabel={when} />
           : settled ? <UnsettleMonthButton accountId={account.id} accountName={name} period={period} periodLabel={when} /> : <span />}
       </li>
     )
@@ -159,13 +156,14 @@ export function StatementKey() {
 }
 
 /** Statement months, newest first, each a checklist of the accounts expected to have a statement for it. */
-export function StatementChecklist({ months, accounts, currentMonth, checks, presentation, next = [], ...slots }: {
+export function StatementChecklist({ months, accounts, currentMonth, today, checks, presentation, next = [], ...slots }: {
   months: ChecklistMonth[]
   /** Predicted next statements, to date the rows still to come. */
   next?: NextStatement[]
   checks: Map<number, StatementCheck>
   accounts: Named[]
   currentMonth: string
+  today: string
   presentation: Record<string, AccountPresentation>
 } & Pick<React.ComponentProps<typeof StatementMonths>, "heading" | "actions" | "applied">) {
   const byId = new Map(accounts.map((account) => [account.id, account]))
@@ -183,7 +181,7 @@ export function StatementChecklist({ months, accounts, currentMonth, checks, pre
           needsWork: month.missing > 0 || month.period >= currentMonth || summary.tone.includes("warning"),
           rows: month.items.map((item) => {
             const account = byId.get(item.accountId)
-            return account ? <ChecklistRow key={item.accountId} item={item} account={account} period={month.period} checks={checks} presentation={presentation} next={nextBy.get(item.accountId)} /> : null
+            return account ? <ChecklistRow key={item.accountId} item={item} account={account} period={month.period} checks={checks} presentation={presentation} next={nextBy.get(item.accountId)} today={today} /> : null
           }),
         }
       })}
@@ -192,11 +190,11 @@ export function StatementChecklist({ months, accounts, currentMonth, checks, pre
 }
 
 /** One account's months, newest first, a row each; older ones fold unless they need something. */
-export function AccountStatements({ months, account, checks, presentation, next }: { months: ChecklistMonth[]; account: Named; checks: Map<number, StatementCheck>; presentation: Record<string, AccountPresentation>; next?: NextStatement }) {
+export function AccountStatements({ months, account, checks, presentation, next, today }: { today: string; months: ChecklistMonth[]; account: Named; checks: Map<number, StatementCheck>; presentation: Record<string, AccountPresentation>; next?: NextStatement }) {
   const pinned = months.flatMap((month, i) => (month.missing || monthSummary(month, checks).tone.includes("warning") ? [i] : []))
   return (
     <ShowMore as="ul" visible={6} pinned={pinned} noun="older months" className="divide-y divide-border">
-      {months.map((month) => <ChecklistRow key={month.period} item={month.items[0]} account={account} period={month.period} checks={checks} presentation={presentation} next={next} title={periodLabel(month.period)} />)}
+      {months.map((month) => <ChecklistRow key={month.period} item={month.items[0]} account={account} period={month.period} checks={checks} presentation={presentation} next={next} today={today} title={periodLabel(month.period)} />)}
     </ShowMore>
   )
 }
@@ -216,7 +214,7 @@ export function groupNextStatements(next: readonly NextStatement[], today: strin
     .sort((a, b) => Number(b.overdue) - Number(a.overdue))
 }
 
-const isOverdue = (n: NextStatement, today: string) => n.ready || n.period < today.slice(0, 7)
+const isOverdue = (n: NextStatement, today: string) => !n.snoozedUntil && (n.ready || n.period < today.slice(0, 7))
 
 /**
  * One row with the next few closing days and the cards that close on each, overdue ones first. It
@@ -265,13 +263,14 @@ export function NextStatements({ next, accounts, today, presentation }: { next: 
             const look = presentation[n.accountId]
             const name = accountLabel(account.name, look)
             const needsAction = isOverdue(n, today)
+            const hasButtons = needsAction || Boolean(n.snoozedUntil)
             const days = n.closes ? daysBetween(today, n.closes) : undefined
-            const when = n.closes
+            const when = n.snoozedUntil ? `Snoozed until ${shortDate(n.snoozedUntil)}` : n.closes
               ? n.ready ? `Closed ${shortDate(n.closes)}` : days === 0 ? "Closes today" : days === 1 ? "Closes tomorrow" : `Closes ${shortDate(n.closes)} · in ${days} days`
               : `First statement for ${periodLabel(n.period)}`
             return (
-              <li key={n.accountId} className={`flex items-center gap-2 pr-3 sm:pr-4 ${needsAction ? "bg-warning-soft" : ""}`}>
-                <Link href={`/accounts/${encodeURIComponent(n.accountId)}`} className="grid min-h-11 min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 px-3 py-2 hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-4">
+              <li key={n.accountId} className={`flex items-center justify-end gap-x-2 pr-3 sm:pr-4 ${needsAction ? "bg-warning-soft" : ""} ${hasButtons ? "max-sm:flex-wrap max-sm:pb-2" : ""}`}>
+                <Link href={`/accounts/${encodeURIComponent(n.accountId)}`} className={`grid min-h-11 min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 px-3 py-2 ${hasButtons ? "max-sm:-mr-3 max-sm:basis-full" : ""} hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-4`}>
                   <AccountMark id={n.accountId} institution={account.institution} presentation={look} />
                   <span className="min-w-0">
                     <span className="block wrap-anywhere text-sm">{name}</span>
@@ -282,7 +281,8 @@ export function NextStatements({ next, accounts, today, presentation }: { next: 
                     <span className="block text-muted-foreground">{when}</span>
                   </span>
                 </Link>
-                {needsAction ? <SettleMonthDialog accountId={n.accountId} accountName={name} period={n.period} periodLabel={periodLabel(n.period)} /> : null}
+                {needsAction ? <OverdueActions accountId={n.accountId} accountName={name} period={n.period} periodLabel={periodLabel(n.period)} today={today} />
+                  : n.snoozedUntil ? <UnsnoozeMonthButton accountId={n.accountId} accountName={name} period={n.period} periodLabel={periodLabel(n.period)} /> : null}
               </li>
             )
           })}

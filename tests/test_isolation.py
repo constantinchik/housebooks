@@ -75,6 +75,13 @@ class IsolationTests(unittest.TestCase):
         self.assertEqual(self.read('stranger', 'SELECT COUNT(*) FROM transactions'), [(0,)])
         self.assertEqual(self.read('', 'SELECT COUNT(*) FROM people'), [(0,)])
 
+    def test_statement_snoozes_are_private_to_the_account_owner(self):
+        with LedgerDB(self.path, create=False) as db:
+            wealth.set_statement_snooze(db, self.sam, 'sam-card', '2030-01', '2030-02-05')
+        sql = 'SELECT account_id FROM statement_snoozes'
+        self.assertEqual(self.read('sub-sam', sql), [('sam-card',)])
+        self.assertEqual(self.read('sub-alex', sql), [])
+
     def test_a_grant_shows_the_other_person_and_nothing_else(self):
         with LedgerDB(self.path, create=False) as db:
             wealth.grant(db, 'P0001', self.sam, 'view')

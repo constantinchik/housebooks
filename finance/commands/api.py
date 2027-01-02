@@ -40,6 +40,7 @@ ROUTES = {
     '/uploads/tell': 'Answer what the AI asked about a statement it could not read, then it is read again: {"id","text"}',
     '/uploads/import': 'Import an upload that is ready, with its Shakepay pair; only when its person asked: {"id"}',
     '/wealth/room': 'Contribution room for a person: {"person_id"}',
+    '/wealth/statement-snooze': 'A month whose statement is not out yet: not overdue before the day ("remove": true ends it): {"person_id","account_id","period","until"}',
     '/wealth/manual': 'Hand-entered value: {"person_id","key":"emergency_target","value":{...cents},"as_of"}',
     '/wealth/room-baseline': 'CRA room: {"person_id","plan":"TFSA|FHSA|RRSP","tax_year","as_of","amount_minor","source?","note?"}',
     '/wealth/balance': 'Dated balance of a cash account without statements: {"person_id","account_id","as_of","amount_minor","currency?":"CAD|USD","note?"}',

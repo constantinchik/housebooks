@@ -17,7 +17,7 @@ import { KpiRow, StatTile } from "@/components/finance/stat-tile"
 import { ACCOUNT_TYPE_LABELS, inferAccountType, loadAccountConfig } from "@/lib/finance/account-config"
 import { BalanceDialog } from "@/components/finance/accounts/balance-dialog"
 import { balanceHistory, cashAccountCurrency, type BalanceCurrency, type EnteredBalance } from "@/lib/finance/networth"
-import { currentDay, getAccount, listStatements, nextStatements, queryTransactions, statementChecklist, statementChecks, statementWaivers } from "@/lib/finance/entities"
+import { currentDay, getAccount, listStatements, nextStatements, queryTransactions, statementChecklist, statementChecks, statementSnoozes, statementWaivers } from "@/lib/finance/entities"
 import { LedgerError, withLedger } from "@/lib/finance/ledger"
 import { formatCents } from "@/lib/finance/money"
 import { IfCanEdit } from "@/components/finance/can-edit"
@@ -42,7 +42,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
       if (!account) return undefined
       return {
         account, editable: (await editableAccountIds(db)).has(id), balances: (await balanceHistory(db, id)),
-        statements: (await listStatements(db, { accounts: [id] })), checks: (await statementChecks(db)), waivers: (await statementWaivers(db)), recent: (await queryTransactions(db, { account: id }, { pageSize: 15 })), groups: (await groupOptions(db)),
+        statements: (await listStatements(db, { accounts: [id] })), checks: (await statementChecks(db)), waivers: (await statementWaivers(db)), snoozes: await statementSnoozes(db), recent: (await queryTransactions(db, { account: id }, { pageSize: 15 })), groups: (await groupOptions(db)),
       }
     }))
   } catch (error) {
@@ -50,7 +50,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
     throw error
   }
   if (!data) notFound()
-  const { account, balances, statements, checks, waivers, recent, groups } = data
+  const { account, balances, statements, checks, waivers, snoozes, recent, groups } = data
   const cash = account.plan === "CASH_ON_HAND"
   const invested = INVESTED.has(account.plan ?? ""), owed = account.plan === "CARD" || account.plan === "LOAN"
   // Statements are the better source once one prints a balance; an investment's value is always entered.
@@ -66,9 +66,9 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
   const month = day.slice(0, 7)
   const tracked = cash ? [] : [{ id: account.id, firstPeriod: account.firstPeriod, statementsFrom: look?.statementsFrom, statementEvery: look?.statementEvery }]
   const checklist = statementChecklist(
-    tracked, statements, month, waivers, day,
+    tracked, statements, month, waivers, day, snoozes,
   )
-  const next = nextStatements(tracked, statements, waivers, day)
+  const next = nextStatements(tracked, statements, waivers, day, snoozes)
   const missing = checklist.filter((m) => m.missing).map((m) => m.period)
   const exports = statements.filter((s) => s.kind === "Exports")
   // Wide screens put recent transactions beside the rest; without them the page stays narrow.
@@ -135,7 +135,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
         <CardHeading title="Statements by month" info={<StatementKey />} />
         <CardContent className="grid gap-4 px-2 sm:px-6">
           {checklist.length
-            ? <AccountStatements months={checklist} account={account} checks={checks} presentation={presentation} next={next[0]} />
+            ? <AccountStatements months={checklist} account={account} checks={checks} presentation={presentation} next={next[0]} today={day} />
             : <p className="py-6 text-center text-sm text-muted-foreground">No statements yet.</p>}
           {exports.length ? <StatementList statements={exports} presentation={presentation} showAccount={false} /> : null}
         </CardContent>

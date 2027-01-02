@@ -380,16 +380,23 @@ def set_credit_limit(db, person_id, account_id, limit_minor, effective_from, *, 
 WAIVER_REASONS = ('no_activity', 'unavailable', 'other')
 
 
+def _has_statement(db, account_id, period):
+    return db.connection.execute("SELECT 1 FROM sources WHERE account_id=? AND period=? AND kind='Statements'", (account_id, period)).fetchone() is not None
+
+
+def _statement_month(db, person_id, account_id, period, remove):
+    _owned(db, _person(db, person_id), account_id)
+    plan = db.connection.execute('SELECT plan FROM account_plans WHERE account_id=?', (account_id,)).fetchone()
+    if not remove and plan and plan[0] == 'CASH_ON_HAND':
+        raise WealthError('Cash on hand has no statement months')
+    if not isinstance(period, str) or not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', period):
+        raise WealthError('Month must be YYYY-MM')
+
+
 def set_statement_waiver(db, person_id, account_id, period, reason=None, note=None, *, remove=False, actor='web'):
     """Settle a month with no statement (it stops counting as missing); remove=True un-settles it."""
-    import re
     with db.atomic():
-        _owned(db, _person(db, person_id), account_id)
-        plan = db.connection.execute('SELECT plan FROM account_plans WHERE account_id=?', (account_id,)).fetchone()
-        if not remove and plan and plan[0] == 'CASH_ON_HAND':
-            raise WealthError('Cash on hand has no statement months')
-        if not isinstance(period, str) or not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', period):
-            raise WealthError('Month must be YYYY-MM')
+        _statement_month(db, person_id, account_id, period, remove)
         if remove:
             if not db.connection.execute('DELETE FROM statement_waivers WHERE account_id=? AND period=?', (account_id, period)).rowcount:
                 raise WealthError('That month is not settled')
@@ -400,13 +407,37 @@ def set_statement_waiver(db, person_id, account_id, period, reason=None, note=No
         clean = _text(note, 'Note', 200)
         if reason == 'other' and not clean:
             raise WealthError('Say why there is no statement')
-        if db.connection.execute("SELECT 1 FROM sources WHERE account_id=? AND period=? AND kind='Statements'", (account_id, period)).fetchone():
+        if _has_statement(db, account_id, period):
             raise WealthError('That month already has a statement')
+        db.connection.execute('DELETE FROM statement_snoozes WHERE account_id=? AND period=?', (account_id, period))
         db.connection.execute('INSERT INTO statement_waivers(account_id,period,reason,note,created_at) VALUES(?,?,?,?,?) '
                               'ON CONFLICT(account_id,period) DO UPDATE SET reason=excluded.reason, note=excluded.note, created_at=excluded.created_at',
                               (account_id, period, reason, clean, _now()))
         _event(db, person_id, 'statement_waiver', account_id, 'set', {'period': period, 'reason': reason, 'note': clean}, actor)
         return {'account_id': account_id, 'period': period, 'reason': reason}
+
+
+def set_statement_snooze(db, person_id, account_id, period, until=None, *, remove=False, actor='web'):
+    """A month whose statement isn't out yet is not overdue before `until`; remove=True ends the snooze."""
+    with db.atomic():
+        _statement_month(db, person_id, account_id, period, remove)
+        if remove:
+            if not db.connection.execute('DELETE FROM statement_snoozes WHERE account_id=? AND period=?', (account_id, period)).rowcount:
+                raise WealthError('That month is not snoozed')
+            _event(db, person_id, 'statement_snooze', account_id, 'remove', {'period': period}, actor)
+            return {'account_id': account_id, 'period': period, 'removed': True}
+        day = _date(until, 'Snooze date')
+        if day[:7] < period:
+            raise WealthError('Snooze to a day after the month starts')
+        if _has_statement(db, account_id, period):
+            raise WealthError('That month already has a statement')
+        if db.connection.execute('SELECT 1 FROM statement_waivers WHERE account_id=? AND period=?', (account_id, period)).fetchone():
+            raise WealthError('That month is settled')
+        db.connection.execute('INSERT INTO statement_snoozes(account_id,period,until,created_at) VALUES(?,?,?,?) '
+                              'ON CONFLICT(account_id,period) DO UPDATE SET until=excluded.until, created_at=excluded.created_at',
+                              (account_id, period, day, _now()))
+        _event(db, person_id, 'statement_snooze', account_id, 'set', {'period': period, 'until': day}, actor)
+        return {'account_id': account_id, 'period': period, 'until': day}
 
 
 # --- next actions ---------------------------------------------------------------------

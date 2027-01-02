@@ -235,7 +235,7 @@ class DatabaseFiles(unittest.TestCase):
         second=self.db.backup(backups)
         self.assertNotEqual(first,second); self.assertEqual(first.read_bytes(),original)
         restored=restore_backup(second,self.root/'restored')
-        self.assertEqual(restored['schema_version'],35)
+        self.assertEqual(restored['schema_version'],36)
         with LedgerDB(self.root/'restored',create=False) as backup:
             self.assertEqual(backup.ledger(),self.db.ledger())
             self.assertEqual(backup.fingerprint(),self.db.fingerprint())
