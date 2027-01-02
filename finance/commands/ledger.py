@@ -23,7 +23,7 @@ def main():
     commands.add_parser('upgrade-schema')
     add=commands.add_parser('account-add')
     add.add_argument('account'); add.add_argument('--institution',required=True)
-    add.add_argument('--namespace',required=True); add.add_argument('--name')
+    add.add_argument('--namespace',required=True); add.add_argument('--name'); add.add_argument('--currency',help="Default: the household's main currency")
     commands.add_parser('accounts'); commands.add_parser('status'); commands.add_parser('sources')
     migrate=commands.add_parser('migrate-json',help='Preserve reviewed JSON; never reparse email')
     migrate.add_argument('ledger',type=Path); migrate.add_argument('--account',required=True)
@@ -33,7 +33,7 @@ def main():
     source.add_argument('--period',required=True); source.add_argument('--kind',choices=('Statements','Evidence'),default='Statements')
     attach=commands.add_parser('attach-statement',help='Attach archived CSV rows to existing transactions, never add purchases')
     attach.add_argument('--source-id',type=int,required=True); attach.add_argument('--account',required=True)
-    attach.add_argument('--date-format',default='%m/%d/%Y'); attach.add_argument('--currency',default='CAD')
+    attach.add_argument('--date-format',default='%m/%d/%Y'); attach.add_argument('--currency',help='Default: the account\'s')
     record=commands.add_parser('attach-record-source')
     record.add_argument('--source-id',type=int,required=True); record.add_argument('--record-id',required=True)
     backup=commands.add_parser('backup',help='Logical backup (zip) into --directory or FINANCE_BACKUP_DIR'); backup.add_argument('--directory',type=Path)
@@ -101,7 +101,7 @@ def main():
         with LedgerDB(args.db,create=args.command in ('init','account-add','migrate-json'),upgrade=args.command not in ('backup','upgrade-schema')) as db:
             if args.command in ('init','status'): result=db.status()
             elif args.command=='upgrade-schema': result={'upgraded':db.upgrade_schema(),**db.status()}
-            elif args.command=='account-add': result=db.add_account(args.account,args.institution,args.namespace,args.name)
+            elif args.command=='account-add': result=db.add_account(args.account,args.institution,args.namespace,args.name,args.currency)
             elif args.command=='accounts': result=[dict(r) for r in db.connection.execute('SELECT * FROM accounts ORDER BY id')]
             elif args.command=='sources':
                 result=[dict(r) for r in db.connection.execute('SELECT s.*, (SELECT COUNT(*) FROM imports i WHERE i.source_id=s.id) AS import_receipts, (SELECT COUNT(*) FROM transaction_sources t WHERE t.source_id=s.id) AS transaction_rows, (SELECT COUNT(*) FROM record_sources r WHERE r.source_id=s.id) AS record_references FROM sources s ORDER BY s.id')]

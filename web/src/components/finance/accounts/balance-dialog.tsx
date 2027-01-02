@@ -8,10 +8,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { saveBalance, type ActionResult } from "@/app/accounts/actions"
 import { selectField } from "@/components/finance/action-dialogs"
+import { currencyName, isCoin } from "@/lib/finance/currencies"
 import { useCanEdit } from "@/components/finance/can-edit"
 import type { BalanceCurrency } from "@/lib/finance/networth"
-
-const COINS: ReadonlySet<string> = new Set(["BTC", "ETH"])
 
 /** Enter an account's balance, value, coins or debt on a date. Each date keeps its own, so history builds up. */
 export function BalanceDialog({ accountId, name, currencies, current, owed = false, today }: {
@@ -21,7 +20,7 @@ export function BalanceDialog({ accountId, name, currencies, current, owed = fal
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState(currencies[0])
   const amount = current[selected]
-  const coin = COINS.has(selected)
+  const coin = isCoin(selected)
   const what = owed ? "Owed" : coin ? "Coins" : "Balance"
   const [state, action, pending] = useActionState<ActionResult, FormData>(async (previous, form) => {
     const result = await saveBalance(previous, form)
@@ -50,7 +49,7 @@ export function BalanceDialog({ accountId, name, currencies, current, owed = fal
             <div className="col-span-2 flex flex-col gap-1.5">
               <Label htmlFor="bal-currency">Currency</Label>
               <select id="bal-currency" name="currency" className={selectField} value={selected} onChange={(event) => setSelected(event.target.value as BalanceCurrency)}>
-                {currencies.map((c) => <option key={c} value={c}>{c === "BTC" ? "Bitcoin" : c === "ETH" ? "Ethereum" : c}</option>)}
+                {currencies.map((c) => <option key={c} value={c}>{c === "BTC" ? "Bitcoin" : c === "ETH" ? "Ethereum" : currencyName(c)}</option>)}
               </select>
             </div>
           ) : <input type="hidden" name="currency" value={selected} />}

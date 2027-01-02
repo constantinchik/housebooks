@@ -55,7 +55,8 @@ class LedgerTests(unittest.TestCase):
             with LedgerDB(url) as db:
                 self.assertEqual(db.schema_version(), 29)
                 c = db.connection
-                db.add_account('card', 'Bank', 'ns')
+                c.execute("INSERT INTO accounts VALUES('card','Bank','card','ns')")  # add_account writes today's columns
+                c.execute("INSERT INTO account_owners(account_id,person_id,share_bp) VALUES('card','P0001',10000)")
                 for i, category in enumerate(('Food & Drink', 'Fees & Interest', None, ''), 1):
                     c.execute("INSERT INTO entity_ids VALUES(?,'transactions')", (f'T{i:04d}',))
                     c.execute("INSERT INTO transactions(id,account_id,position,date,description,amount_minor,amount_text,currency,kind,accepted_category,status,raw_json,extra_json,present_json,input_hash,reviewed) "

@@ -3,14 +3,12 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { AuthentikForm } from "@/components/finance/settings/authentik-form"
 import { ServerRows, type ServerRow } from "@/components/finance/settings/server-rows"
-import { ZoneForm } from "@/components/finance/settings/zone-form"
 import { SectionTitle } from "@/app/settings/section"
 import { connectionOf, originOf, type Connection } from "@/lib/finance/connection"
 import { readAuthentikSignOut, readMe } from "@/lib/finance/household"
 import { install, setting, SOURCE_URL, version } from "@/lib/finance/install"
 import { withLedger } from "@/lib/finance/ledger"
 import { signInMode } from "@/lib/finance/session"
-import { householdZone } from "@/lib/finance/zone"
 
 export const dynamic = "force-dynamic"
 
@@ -28,10 +26,10 @@ const write = (line: string, text = "Write this line, in place of the old one if
   { text: "Run this there. The app restarts:", line: install.apply },
 ]
 
-/** Settings of the household, and how this install runs. What a container is started with can't be changed from inside it, so those rows say what each value is for and how to change it on the server. */
+/** How this install runs. What a container is started with can't be changed from inside it, so those rows say what each value is for and how to change it on the server. */
 export default async function ServerAdminPage() {
   if (!(await readMe()).admin) notFound()
-  const { zone, signOut } = await withLedger(async (db) => ({ zone: householdZone(), signOut: await readAuthentikSignOut(db) }))
+  const signOut = await withLedger(readAuthentikSignOut)
   const from = await headers()
   const connection = connectionOf(from)
   const address = process.env.FINANCE_WEB_ADDRESS?.trim() || "127.0.0.1"
@@ -76,7 +74,6 @@ export default async function ServerAdminPage() {
     <>
       <SectionTitle title="Server" />
       <div className="grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-8">
-        <ZoneForm zone={zone} zones={[...new Set(["UTC", ...Intl.supportedValuesOf("timeZone"), zone])].sort()} />
         {mode === "authentik" ? <AuthentikForm signOut={signOut} /> : null}
         <section aria-labelledby="runs" className="grid grid-cols-[minmax(0,1fr)] gap-5">
           <div>

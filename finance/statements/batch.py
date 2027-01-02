@@ -31,16 +31,18 @@ def document_key(document):
 
 def parse_document(db,document,*,content=None):
     account=db.account(document['account']); path=Path(document['path'])
-    if document.get('currency','CAD')!='CAD':raise ParseError('Only explicit CAD posted statements are supported; no FX conversion')
+    currency=account['currency']  # a statement's amounts are never converted
+    if document.get('currency',currency)!=currency:raise ParseError(f'This statement is in {document["currency"]}, but the account is in {currency}. Choose the right account')
+    if document['format'] in (WEALTHSIMPLE,*FORMATS) and currency!='CAD':raise ParseError(f'This statement is in CAD, but the account is in {currency}. Choose the right account')
     if document['format'] not in ('amex-csv',WEALTHSIMPLE,ROWS,*FORMATS):raise ParseError('Unsupported statement format')
     content=path.read_bytes() if content is None else content
     if not isinstance(content,bytes):raise ParseError('Source snapshot must be immutable bytes')
     sha=hashlib.sha256(content).hexdigest()
     if document['format']=='amex-csv':
-        result=parse_amex(content,account['namespace'],document.get('date_format','%d %b %Y'),document.get('start'),document.get('end'))
+        result=parse_amex(content,account['namespace'],document.get('date_format','%d %b %Y'),document.get('start'),document.get('end'),currency)
     elif document['format']==WEALTHSIMPLE:
         result=parse_wealthsimple(content,document.get('start'),document.get('end'))
-    elif document['format']==ROWS: result=parse_rows(document,account['institution'],sha)
+    elif document['format']==ROWS: result=parse_rows({**document,'currency':currency},account['institution'],sha)
     else: result=parse_pdf(content,document['format'])
     if not document.get('institution_confirmed') and account['institution'].casefold()!=result.institution.casefold():raise ParseError('Format/institution mismatch with registered account')
     period=document.get('period',result.end[:7])
@@ -349,7 +351,7 @@ def apply_document(db,plan,entry,result,config,paired_source=None,*,content,peri
                 kind,category,reason=policy(config,row,account,result.format,paired_funding=bool(entry.get('clipped_funding_pair')))
                 raw=row.evidence.get('csv_raw',{'source_type':row.source_type,'description':row.description,'debit':quantity(row.debit),'credit':quantity(row.credit),'rows':row.evidence})
                 evidence=row.evidence.get('provenance',{'source_sha256':source['sha256'],'row':i+1,'row_hash':digest(row.fact()),'occurrence':1})
-                value={'id':original,'date':row.date,'processed_date':row.posted,'description':row.description,'amount':quantity(row.signed),'currency':'CAD',
+                value={'id':original,'date':row.date,'processed_date':row.posted,'description':row.description,'amount':quantity(row.signed),'currency':result.currency,
                        'kind':kind,'accepted_category':category,'status':('classified' if category else 'needs_review') if kind=='spending' else 'excluded_'+kind,
                        'namespace':db.account(account)['namespace'],'raw':raw,'provenance':[evidence]}
                 if reason:value['manual_override']={'category':category,'reason':reason,'kind':kind}
@@ -378,7 +380,7 @@ def apply_document(db,plan,entry,result,config,paired_source=None,*,content,peri
                 assets+=1;claimed_assets.add(public)
             db.connection.execute('INSERT INTO statement_rows VALUES(?,?,?,?,?,?,?)',(source['id'],'asset:'+str(i),account,None,public,digest(event.fact()),canonical(asdict(event))))
         for balance in result.balances:
-            if balance.symbol!='CAD':db.connection.execute('INSERT INTO asset_balances VALUES(?,?,?,?,?,?,?,?)',
+            if balance.symbol!=result.currency:db.connection.execute('INSERT INTO asset_balances VALUES(?,?,?,?,?,?,?,?)',
                 (source['id'],account,balance.symbol,balance.opening,balance.debit,balance.credit,balance.closing,canonical(balance.evidence)))
         db.monthly();propose_links(db)
         db.connection.execute('INSERT INTO imports(identity,sha256,kind,account_id,source_id,metadata_json) VALUES(?,?,?,?,?,?)',

@@ -26,7 +26,7 @@ Drop in bank statements. See where the money goes, what you own, and what needs 
 
 **Sorts your spending.** Your own rules come first, then what you decided for the same shop before. If something is still unclear, it asks you once and can remember the answer. AI help is optional.
 
-**Shows your net worth.** Cash, cards, loans, investments and crypto together, with live prices and the contribution room left in Canadian registered accounts (TFSA, FHSA, RRSP).
+**Shows your net worth.** Cash, cards, loans, investments and crypto together, with live prices and every currency converted to yours. In Canada, also the contribution room left in TFSA, FHSA and RRSP.
 
 **Keeps the evidence.** The original statement stays attached to its transactions. Corrections are recorded with a reason, and the bank's own text is never overwritten.
 
@@ -47,20 +47,20 @@ Drop in bank statements. See where the money goes, what you own, and what needs 
 <img src="docs/images/phone-nw.webp" width="31%" alt="Net worth on a phone">
 </div>
 
-### Made in Canada, for now
+### Made in Canada, for any country
 
-Banks are no longer the limit, but money is: the author lives in Canada, and the app still counts in Canadian dollars.
+The author lives in Canada, and the app began there. Your country shouldn't matter: the setup guide asks which currency you count in, and Canada's own accounts are a switch.
 
 | | Today |
 |---|---|
 | Banks | Any with AI on; without it, CSV files and the PDFs of a few Canadian banks, listed below |
-| Registered accounts | TFSA, FHSA and RRSP, with Canadian contribution rules |
-| Currencies | Statements in Canadian dollars only: AI refuses others, and a CSV is always counted as Canadian dollars. Bitcoin and Ether are kept as coins. Balances you enter can also be in US dollars. |
-| Live prices | XEQT, Bitcoin, Ether and the US dollar rate |
-| Email | Gmail only |
+| Currencies | 36, each account in its own; totals are converted to your main one. Currencies without cents, like the yen, aren't supported. Bitcoin and Ether are kept as coins. |
+| Registered accounts | TFSA, FHSA and RRSP with Canadian contribution rules, if you switch them on. Other countries' plans are ordinary investment accounts. |
+| Live prices | Exchange rates, Bitcoin, Ether, and XEQT for Canada |
+| Email | Gmail only, and receipts in dollars |
 | Language | English |
 
-None of this is meant to stay that way. If you live elsewhere, **you are welcome to make it fit your country**, for yourself or for everyone: another currency first of all, your country's accounts and rules, a translation. [What to change where](docs/adapting.md) shows the places. Categories, receipts, things, trips and sharing don't depend on the country.
+**You are welcome to make it fit your country better**, for yourself or for everyone: your country's accounts and rules, a translation. [What to change where](docs/adapting.md) shows the places.
 
 ### Which statements it reads
 
@@ -137,7 +137,7 @@ On Linux, if `id -u` prints something other than 1000, first run `printf "HOUSEB
 docker compose logs finance-api
 ```
 
-**3. Connect what you like** under **Admin → Connections**: ChatGPT, Gmail and live prices, each with its steps and a check that it works. All of it is optional. **Admin → Server** has the time zone and shows how the app runs.
+**3. Follow the setup guide.** It asks for your currencies and time zone, connects ChatGPT and live prices if you want them, invites others, and ends at your first statements. Everything in it can be skipped and changed later: Gmail and the other connections under **Admin → Connections**, the rest under **Admin → Household**, which also opens the guide again. **Admin → Server** shows how the app runs.
 
 **4. Choose how your other devices reach it.** So far the app answers on this computer only.
 

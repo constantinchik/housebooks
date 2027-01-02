@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { readClientFile } from "@/lib/finance/google-client-file"
+import { home } from "@/lib/finance/home"
 import { ChatgptCard, type AiStatus, type Models } from "./chatgpt-card"
 import { DisconnectButton } from "./disconnect-button"
 import { Field, Status, useSaved } from "./form-bits"
@@ -113,10 +114,10 @@ function GmailCard({ ready, own, people }: { ready: boolean; own: "connected" | 
   )
 }
 
-function PricesCard({ on }: { on: boolean }) {
+export function PricesCard({ on }: { on: boolean }) {
   return (
-    <SwitchCard id="live-prices" icon={ChartLine} title="Live prices" on={on} save={(next) => saveHousehold({ prices: next })}>
-      XEQT, Bitcoin, Ether and the US dollar, from Yahoo Finance, Kraken and the Bank of Canada. They are asked for these four prices only and learn nothing about you. Off: the last prices stay.
+    <SwitchCard id="live-prices" icon={ChartLine} title="Live prices and exchange rates" on={on} save={(next) => saveHousehold({ prices: next })}>
+      Exchange rates for the currencies you use, Bitcoin and Ether{home().canadian ? " and XEQT" : ""}, from Yahoo Finance, Kraken and central banks. They are asked for these prices only and learn nothing about you. Off: the last prices stay, and an amount in another currency without one isn&rsquo;t counted.
     </SwitchCard>
   )
 }

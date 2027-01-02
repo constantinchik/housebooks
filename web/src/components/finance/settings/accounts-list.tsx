@@ -12,6 +12,8 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from "@/components/ui/input"
 import { createAccount, saveAccountSettings, uploadAccountImage } from "@/app/accounts/actions"
 import type { SettingsAccount } from "@/lib/finance/settings"
+import { home, homeCurrency, planChoices, spelled } from "@/lib/finance/home"
+import { CurrencySelect } from "@/components/finance/currency-select"
 import { Field, Select, Status, useSaved, type ActionResult } from "./form-bits"
 import { selectField } from "@/components/finance/action-dialogs"
 import { iconOnPhones } from "@/components/finance/page-heading"
@@ -21,7 +23,7 @@ const TYPES = [["", "Guess from the name"], ["chequing", "Chequing"], ["savings"
 const PLANS = [["CASH", "Bank account"], ["CASH_ON_HAND", "Cash on hand"], ["CARD", "Credit card"], ["PREPAID_CARD", "Prepaid card"], ["CRYPTO", "Crypto wallet"],
   ["TFSA", "TFSA"], ["FHSA", "FHSA"], ["RRSP", "RRSP"], ["GROUP_RRSP", "Group RRSP"], ["NONREG", "Non-registered investments"], ["LOAN", "Loan, mortgage or line of credit"]] as const
 const PLAN_LABELS: Record<string, string> = Object.fromEntries(PLANS)
-// Suggestions; statements from the first six are read without any setup.
+// Suggestions for Canada; statements from the first six are read without any setup.
 const BANKS = ["Amex", "CIBC", "RBC", "Shakepay", "Walmart", "Wealthsimple", "BMO", "Desjardins", "EQ Bank", "National Bank", "Questrade", "Rogers Bank", "Scotiabank", "Simplii", "Tangerine", "TD"]
 const EVERY = [["", "Monthly (default)"], ["2", "Every 2 months"], ["3", "Quarterly"], ["4", "Every 4 months"], ["6", "Twice a year"], ["12", "Yearly"]] as const
 const INVESTED = new Set(["TFSA", "FHSA", "RRSP", "GROUP_RRSP", "NONREG"])
@@ -75,14 +77,15 @@ function AddAccountForm({ onCreated }: { onCreated: (id: string) => void }) {
     <form action={action} className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
       <Field id="aa-plan" label="Kind" wide>
         <select id="aa-plan" name="plan" className={selectField} value={plan} onChange={(event) => setPlan(event.target.value)}>
-          {PLANS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          {planChoices(PLANS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </Field>
-      <Field id="aa-name" label="Name" wide><Input id="aa-name" name="name" maxLength={80} required placeholder={cash ? "e.g. Travel cash" : "e.g. Everyday Chequing"} /></Field>
+      <Field id="aa-name" label="Name" wide><Input id="aa-name" name="name" maxLength={80} required placeholder={cash ? "e.g. Travel cash" : "e.g. Everyday account"} /></Field>
       {cash ? null : <>
-        <Field id="aa-inst" label="Bank or provider"><Input id="aa-inst" name="institution" maxLength={60} required list="known-banks" /><datalist id="known-banks">{BANKS.map((b) => <option key={b} value={b} />)}</datalist></Field>
-        {CARDS.has(plan) || plan === "LOAN" ? null : <Field id="aa-type" label="Shown as"><Select id="aa-type" name="type" options={TYPES} /></Field>}
+        <Field id="aa-inst" label="Bank or provider"><Input id="aa-inst" name="institution" maxLength={60} required list="known-banks" /><datalist id="known-banks">{(home().canadian ? BANKS : []).map((b) => <option key={b} value={b} />)}</datalist></Field>
+        {CARDS.has(plan) || plan === "LOAN" ? null : <Field id="aa-type" label="Shown as"><Select id="aa-type" name="type" options={TYPES.map(([v, l]) => [v, spelled(l)] as const)} /></Field>}
       </>}
+      <Field id="aa-currency" label="Currency" hint="The one its statements are in." wide><CurrencySelect id="aa-currency" /></Field>
       <Status state={state} />
       <DialogFooter className="sm:col-span-2 sm:flex-row sm:justify-end">
         <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
@@ -134,7 +137,8 @@ function AccountForm({ account, onDone }: { account: SettingsAccount; onDone: ()
         <Field id={`as-name-${k}`} label="Name" wide><Input id={`as-name-${k}`} name="display_name" maxLength={80} defaultValue={look?.displayName ?? ""} placeholder={account.name} /></Field>
         {cash ? null : account.plan && CARDS.has(account.plan)
           ? <Field id={`as-kind-${k}`} label="Kind" hint="Only credit cards have a limit and utilization."><Select id={`as-kind-${k}`} name="plan" options={CARD_KINDS} value={account.plan} /></Field>
-          : <Field id={`as-type-${k}`} label="Shown as"><Select id={`as-type-${k}`} name="type" options={TYPES} value={look?.type === "credit_card" || look?.type === "prepaid_card" ? undefined : look?.type} /></Field>}
+          : <Field id={`as-type-${k}`} label="Shown as"><Select id={`as-type-${k}`} name="type" options={TYPES.map(([v, l]) => [v, spelled(l)] as const)} value={look?.type === "credit_card" || look?.type === "prepaid_card" ? undefined : look?.type} /></Field>}
+        {account.used || cash ? null : <Field id={`as-currency-${k}`} label="Currency" hint="Can be changed until the account has amounts in it."><CurrencySelect id={`as-currency-${k}`} value={account.currency} /></Field>}
         <Field id={`as-color-${k}`} label="Colour"><Input id={`as-color-${k}`} name="color" defaultValue={look?.color ?? ""} placeholder="#005daa" /></Field>
         <Field id={`as-order-${k}`} label="Order"><Input id={`as-order-${k}`} name="order" inputMode="numeric" defaultValue={look?.order ?? ""} placeholder="1" /></Field>
         {cash ? null : <>
@@ -208,7 +212,7 @@ export function AccountsList({ accounts }: { accounts: SettingsAccount[] }) {
                   {a.look?.archived ? <Badge variant="secondary">Archived</Badge> : null}
                 </div>
                 <div className="wrap-anywhere text-xs text-muted-foreground">
-                  {a.plan === "CASH_ON_HAND" ? PLAN_LABELS[a.plan] : [a.institution, a.plan ? PLAN_LABELS[a.plan] ?? a.plan : null, a.statements ? `${a.statements} statement${a.statements === 1 ? "" : "s"}` : "no statements yet", a.holdingName].filter(Boolean).join(" · ")}
+                  {a.plan === "CASH_ON_HAND" ? PLAN_LABELS[a.plan] : [a.institution, a.plan ? PLAN_LABELS[a.plan] ?? a.plan : null, a.statements ? `${a.statements} statement${a.statements === 1 ? "" : "s"}` : "no statements yet", a.currency === homeCurrency() ? null : a.currency, a.holdingName].filter(Boolean).join(" · ")}
                 </div>
               </div>
               <Tip label={`Edit ${name(a)}`}><Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={() => setEditing(a.id)}>

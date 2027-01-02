@@ -7,6 +7,7 @@ import { ShowMore } from "@/components/finance/show-more"
 import { Tip } from "@/components/finance/tip"
 import { SHOPPING, TRAVEL, spendingOn } from "@/lib/finance/categories"
 import type { groupOptions } from "@/lib/finance/groups"
+import { homeCurrency, otherCode } from "@/lib/finance/home"
 import { formatCents } from "@/lib/finance/money"
 import { linePrice, type Match, type purchaseReview } from "@/lib/finance/purchases"
 import { dayLabel } from "@/lib/finance/view"
@@ -18,7 +19,7 @@ export type ReviewRecord = Awaited<ReturnType<typeof purchaseReview>>[number]
 type Groups = Awaited<ReturnType<typeof groupOptions>>
 
 const fullDate = (date: string) => `${dayLabel(date)}, ${date.slice(0, 4)}`
-const money = (cents: number, currency: string | null) => currency ? `${formatCents(cents, currency)}${currency === "CAD" ? "" : ` ${currency}`}` : (cents / 100).toFixed(2)
+const money = (cents: number, currency: string | null) => currency ? `${formatCents(cents, currency)}${otherCode(currency)}` : (cents / 100).toFixed(2)
 const nameOf = (record: ReviewRecord) => record.merchant ?? record.subject ?? "Email receipt"
 
 /** The shop's name after its logo. */
@@ -38,7 +39,7 @@ function Lines({ record, className }: { record: ReviewRecord; className?: string
   return (
     <ul className={cn("space-y-1 text-sm", className)}>
       {record.lines.map((line, index) => {
-        const price = linePrice(line.line_amount, record.currency)?.replace(/ CAD$/, "")
+        const price = linePrice(line.line_amount, record.currency)?.replace(new RegExp(` ${homeCurrency()}$`), "")
         return (
           <li key={index} className="wrap-anywhere">
             {line.quantity > 1 ? `${line.quantity} × ` : ""}{line.description}

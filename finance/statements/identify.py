@@ -15,6 +15,7 @@ import io
 import json
 import re
 
+from finance.ledger import currencies
 from finance.ledger.sources import registered_source_path
 from .geometry import lines
 from .pdf import FORMATS, extract_pdf, parse_pages
@@ -104,9 +105,9 @@ def _facts(bank=None, name=None, plan=None, **more):
     return {'bank': bank, 'name': name, 'plan': plan, 'endings': [], **{k: v for k, v in more.items() if v is not None}}
 
 
-def _period(result):
+def _period(result):  # only the built-in layouts, which are Canadian
     money = next((b for b in result.balances if b.symbol == 'CAD'), None)
-    return {'start': result.start, 'end': result.end, 'opening': money and money.opening, 'closing': money and money.closing}
+    return {'start': result.start, 'end': result.end, 'opening': money and money.opening, 'closing': money and money.closing, 'currency': 'CAD'}
 
 
 def inspect_pdf(pages):
@@ -135,13 +136,19 @@ def inspect_pdf(pages):
     return {**_facts(BANKS[fmt.split('-')[0]][0], *FORMAT_ACCOUNT[fmt], format=fmt, **_period(result)), 'endings': numbers}, True
 
 
+def csv_rows(text):
+    """Cells of a CSV. Where the comma is the decimal sign, files separate columns with semicolons (or tabs)."""
+    first = next((line for line in text.splitlines() if line.strip()), '')
+    return list(csv.reader(io.StringIO(text), delimiter=max(',;\t', key=first.count)))
+
+
 def inspect_csv(text, filename):
-    rows = list(csv.reader(io.StringIO(text)))
+    rows = csv_rows(text)
     header = [c.strip() for c in rows[0]] if rows else []
     if set(AMEX_COLUMNS) <= set(header):
         return _facts('Amex', 'Credit card', 'CARD', format='amex-csv')
     if header == WEALTHSIMPLE_COLUMNS:
-        return _facts('Wealthsimple', 'Cash', 'CASH', format='wealthsimple-csv')
+        return _facts('Wealthsimple', 'Cash', 'CASH', format='wealthsimple-csv', currency='CAD')
     plain = re.sub(r'[-_.]+', ' ', filename)
     return _facts(next((label for label, pattern in BANKS.values() if re.search(pattern, plain, re.I)), None), header=header,
                   digits=[d for d in re.findall(r'(?<!\d)\d{4}(?!\d)', filename) if not d.startswith(('19', '20'))])
@@ -152,8 +159,8 @@ def from_ai(reading, printed=()):
     name, plan = AI_KINDS.get(reading.get('account_kind'), (None, None))
     bank, last = ' '.join(str(reading.get('bank') or '').split())[:60], re.search(r'(\d{4})\D*$', str(reading.get('account_ending') or ''))
     known = BANKS.get(bank_key(bank))
-    kind = reading.get('account_kind')
-    return {**_facts(known[0] if known else bank or None, ' '.join(str(reading.get('account_name') or '').split())[:60] or name, plan, type=kind if kind in ('chequing', 'savings') else None),
+    kind, currency = reading.get('account_kind'), str(reading.get('currency') or '').strip().upper()
+    return {**_facts(known[0] if known else bank or None, ' '.join(str(reading.get('account_name') or '').split())[:60] or name, plan, type=kind if kind in ('chequing', 'savings') else None, currency=currency if currency in currencies.MONEY else None),
             'endings': list(dict.fromkeys([*printed, *([last[1]] if last else [])]))[:4]}
 
 
@@ -162,7 +169,7 @@ def from_ai(reading, printed=()):
 def accounts(db, person):
     """The person's accounts a statement can go to (joint ones included, archived ones not)."""
     return [dict(r) for r in db.connection.execute(
-        "SELECT a.id, a.institution, COALESCE(s.display_name, a.name) AS name, p.plan FROM accounts a JOIN account_owners o ON o.account_id=a.id "
+        "SELECT a.id, a.institution, a.currency, COALESCE(s.display_name, a.name) AS name, p.plan FROM accounts a JOIN account_owners o ON o.account_id=a.id "
         "LEFT JOIN account_plans p ON p.account_id=a.id LEFT JOIN account_settings s ON s.account_id=a.id "
         "WHERE o.person_id=? AND p.plan IS DISTINCT FROM 'CASH_ON_HAND' AND COALESCE(s.archived,0)=0 ORDER BY s.sort_order NULLS LAST, a.id", (person,))]
 
@@ -238,8 +245,9 @@ def _continues(db, account, facts):
     if facts.get('opening') is None or facts.get('closing') is None:
         return None
     start, end, verdict = date.fromisoformat(facts['start']), date.fromisoformat(facts['end']), None
+    currency = db.account(account)['currency']
     for r in db.connection.execute('SELECT period_start,period_end,controls_json FROM statement_documents WHERE account_id=?', (account,)):
-        money = next((b for b in json.loads(r['controls_json']).get('balances') or [] if b.get('symbol') == 'CAD'), None)
+        money = next((b for b in json.loads(r['controls_json']).get('balances') or [] if b.get('symbol') == currency), None)
         if not money:
             continue
         first, last = date.fromisoformat(r['period_start']), date.fromisoformat(r['period_end'])
@@ -261,7 +269,7 @@ def _continues(db, account, facts):
 
 def match(db, person, facts, overlap=None):
     """(account id or None, how it was found, likely account ids). overlap(id) counts rows already in that account."""
-    mine = accounts(db, person)
+    mine = [a for a in accounts(db, person) if facts.get('currency') in (None, a['currency'])]
     plan, bank, seen = facts.get('plan'), facts.get('bank'), set(facts.get('endings') or [])
     known = {a['id']: known_endings(db, a['id']) for a in mine}
     # A prepaid card may be set up here as either kind of card.
@@ -298,4 +306,4 @@ def suggestion(facts):
     if not facts.get('bank') or not facts.get('plan'):
         return None
     bank, name = facts['bank'], facts.get('name') or 'Account'
-    return {'institution': bank, 'plan': facts['plan'], 'type': facts.get('type'), 'name': name if same_bank(bank, name) or bank.casefold() in name.casefold() else f'{bank} {name}'}
+    return {'institution': bank, 'plan': facts['plan'], 'type': facts.get('type'), 'currency': facts.get('currency'), 'name': name if same_bank(bank, name) or bank.casefold() in name.casefold() else f'{bank} {name}'}

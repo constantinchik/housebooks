@@ -1,6 +1,7 @@
 "use server"
 
 import { refresh } from "next/cache"
+import { parseAmount } from "@/lib/finance/amount"
 import { financeApi } from "@/lib/finance/finance-api"
 import { LedgerError, withLedger } from "@/lib/finance/ledger"
 import { chargeOptions, type ChargeOption } from "@/lib/finance/purchases"
@@ -44,9 +45,9 @@ export async function archiveItem(_state: { ok?: boolean; error?: string }, form
   const id = form.get("id"), reason = form.get("reason"), day = form.get("ended_on")
   if (typeof id !== "string" || !/^I\d{4,}$/.test(id) || (reason !== "sold" && reason !== "broken")) return { error: "Choose whether it was sold or is broken." }
   if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return { error: "Enter a date." }
-  const amount = String(form.get("amount") ?? "").replace(/[$,\s]/g, "")
-  if (reason === "sold" && !/^\d{1,9}(\.\d{1,2})?$/.test(amount)) return { error: "Enter what it was sold for, such as 250 or 250.00." }
-  const result = await financeApi("/inventory/archive", { id, reason, ended_on: day, sold_minor: reason === "sold" ? Math.round(Number(amount) * 100) : 0, actor: user.name })
+  const amount = parseAmount(String(form.get("amount") ?? ""))
+  if (reason === "sold" && (amount === undefined || amount < 0)) return { error: "Enter what it was sold for, such as 250 or 250.00." }
+  const result = await financeApi("/inventory/archive", { id, reason, ended_on: day, sold_minor: reason === "sold" ? amount : 0, actor: user.name })
   if (!result.ok) return { error: result.error }
   refresh()
   return { ok: true }

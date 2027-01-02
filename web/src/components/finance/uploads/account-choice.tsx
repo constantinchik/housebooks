@@ -4,6 +4,7 @@ import { useState, useTransition } from "react"
 import { Plus } from "lucide-react"
 import { setUploadAccount } from "@/app/statements/upload-actions"
 import { selectField } from "@/components/finance/action-dialogs"
+import { CurrencySelect } from "@/components/finance/currency-select"
 import { AccountMark } from "@/components/finance/entity"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
@@ -11,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { AccountPresentation } from "@/lib/finance/account-config"
 import type { NewAccount, Upload } from "@/lib/finance/household"
+import { planChoices } from "@/lib/finance/home"
 import { foundLabel } from "@/lib/finance/upload-state"
 
 export type UploadAccount = { id: string; name: string; institution: string; look?: AccountPresentation }
@@ -74,16 +76,17 @@ function NewAccountDialog({ upload, trigger, onDone }: { upload: Upload; trigger
         <form className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2" onSubmit={(e) => {
           e.preventDefault()
           const form = new FormData(e.currentTarget), [plan, type] = String(form.get("kind")).split(":")
-          const account: NewAccount = { name: String(form.get("name")).trim(), institution: String(form.get("institution")).trim(), plan, type: type ?? null }
+          const account: NewAccount = { name: String(form.get("name")).trim(), institution: String(form.get("institution")).trim(), plan, type: type ?? null, currency: String(form.get("currency")) }
           start(async () => {
             const result = await setUploadAccount(upload.id, account)
             setError(result.error)
             if (!result.error) { setOpen(false); onDone?.() }
           })
         }}>
-          <div className="flex flex-col gap-1.5 sm:col-span-2"><Label htmlFor={`${id}-name`}>Name</Label><Input id={`${id}-name`} name="name" maxLength={80} required defaultValue={offer?.name ?? ""} placeholder="e.g. Everyday Chequing" /></div>
+          <div className="flex flex-col gap-1.5 sm:col-span-2"><Label htmlFor={`${id}-name`}>Name</Label><Input id={`${id}-name`} name="name" maxLength={80} required defaultValue={offer?.name ?? ""} placeholder="e.g. Everyday account" /></div>
           <div className="flex flex-col gap-1.5"><Label htmlFor={`${id}-bank`}>Bank or provider</Label><Input id={`${id}-bank`} name="institution" maxLength={60} required defaultValue={offer?.institution ?? upload.found?.bank ?? ""} /></div>
-          <div className="flex flex-col gap-1.5"><Label htmlFor={`${id}-kind`}>Kind</Label><select id={`${id}-kind`} name="kind" className={selectField} defaultValue={kind ?? ""} required><option value="">Choose…</option>{KINDS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></div>
+          <div className="flex flex-col gap-1.5"><Label htmlFor={`${id}-kind`}>Kind</Label><select id={`${id}-kind`} name="kind" className={selectField} defaultValue={kind ?? ""} required><option value="">Choose…</option>{planChoices(KINDS, kind).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></div>
+          <div className="flex flex-col gap-1.5 sm:col-span-2"><Label htmlFor={`${id}-currency`}>Currency</Label><CurrencySelect id={`${id}-currency`} value={offer?.currency ?? upload.found?.currency} /></div>
           {error ? <p className="text-sm text-destructive sm:col-span-2" role="alert">{error}</p> : null}
           <DialogFooter className="sm:col-span-2 sm:flex-row sm:justify-end"><DialogClose asChild><Button type="button" variant="outline" disabled={pending}>Cancel</Button></DialogClose><Button type="submit" disabled={pending}>{pending ? "Adding…" : "Add and continue"}</Button></DialogFooter>
         </form>

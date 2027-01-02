@@ -14,18 +14,18 @@ def source_row(db,source_id,account):
     return dict(row)
 
 
-def statement_rows(db,source_id,account,*,date_format='%m/%d/%Y',currency='CAD'):
+def statement_rows(db,source_id,account,*,date_format='%m/%d/%Y',currency=None):
     source=source_row(db,source_id,account)
     if source['kind']!='Statements': raise ValueError('Not a statement source')
     if hashlib.sha256(registered_source_path(db,source).read_bytes()).hexdigest()!=source['sha256']:
         raise ValueError('Archived statement bytes changed')
-    rows=import_csv(registered_source_path(db,source),namespace=db.account(account)['namespace'],date_format=date_format,currency=currency)
+    rows=import_csv(registered_source_path(db,source),namespace=db.account(account)['namespace'],date_format=date_format,currency=currency or db.account(account)['currency'])
     if any(p['source_sha256']!=source['sha256'] for row in rows for p in row['provenance']):
         raise ValueError('Archived statement bytes changed')
     return source,rows
 
 
-def attach_statement(db,source_id,*,account,date_format='%m/%d/%Y',currency='CAD'):
+def attach_statement(db,source_id,*,account,date_format='%m/%d/%Y',currency=None):
     """Bind already-imported reviewed rows to their original CSV; never insert transactions."""
     source,rows=statement_rows(db,source_id,account,date_format=date_format,currency=currency)
     existing=[r for r in db.rows('transactions') if db.connection.execute('SELECT account_id FROM transactions WHERE id=?',(r['id'],)).fetchone()[0]==account]

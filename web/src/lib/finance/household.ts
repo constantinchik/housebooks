@@ -1,6 +1,7 @@
 import "server-only"
 import { cache } from "react"
 import { backupWarning, readBackupStatus } from "./backups"
+import { homeCurrency } from "./home"
 import { withLedger, type Db } from "./ledger"
 import { displayName, merchantNames } from "./names"
 import { currentViewer } from "./session"
@@ -103,11 +104,11 @@ export type UploadStatus = "ready" | "needs_account" | "needs_columns" | "unread
 export type UploadPreviewRow = { date: string; /** The statement text. */ description: string; /** What to show for it. */ name: string; amount_minor: number; kind: string; category: string | null; new: boolean; by: "rule" | "seen" | "jev" | "ai" | "you" | null }
 export type UploadStep = { key: "read" | "account" | "check" | "categorize" | "questions"; state: "running" | "waiting" | "done" | "failed" | "skipped"; detail: string; at: string }
 export type UploadQuestion = {
-  id: number; uploadId: number; question: string; description: string; date: string; count: number; totalMinor: number; personal: boolean; options: string[]
+  id: number; uploadId: number; question: string; description: string; date: string; count: number; totalMinor: number; currency: string; personal: boolean; options: string[]
 }
 export type CsvColumns = { has_header: boolean; date: number | null; date_format: string; description: number | null; amount: number | null; out: number | null; in: number | null; balance: number | null; positive: "in" | "out" }
 export type Upload = {
-  id: number; accountId: string | null; filename: string; media: "pdf" | "csv"; status: UploadStatus; reason: string | null; createdAt: string; /** The day it was added, where the household lives. */ uploadedOn: string; updatedAt: string; aiOn: boolean
+  id: number; accountId: string | null; /** Of its amounts. */ currency: string; filename: string; media: "pdf" | "csv"; status: UploadStatus; reason: string | null; createdAt: string; /** The day it was added, where the household lives. */ uploadedOn: string; updatedAt: string; aiOn: boolean
   /** Being worked on in the background, and every step so far (finance/statements/pipeline.py). */
   job: "queued" | "running" | null; steps: UploadStep[]; ai_can?: boolean
   start?: string; end?: string; new?: number; existing?: number; lookalikes?: number
@@ -116,7 +117,7 @@ export type Upload = {
   ask?: { question: string; options: string[] }
   sample?: string[][]; guess?: CsvColumns; added?: number
   /** What the file says about its account, how the account was found, and what to offer when it wasn't (finance/statements/identify.py). */
-  found?: { bank?: string | null; name?: string | null; endings?: string[] }; matched?: string; likely?: string[]; suggested?: NewAccount | null
+  found?: { bank?: string | null; name?: string | null; endings?: string[]; currency?: string }; matched?: string; likely?: string[]; suggested?: NewAccount | null
   /** What the person said is wrong with the import, and what the AI did or asks about it (finance/statements/corrections.py). */
   fix?: UploadFix
   /** What it became, once imported. */
@@ -128,7 +129,7 @@ export type UploadFix = {
   changes?: { ids: string[]; shown?: string; count?: number; kind?: string; category?: string | null; name?: string; rule?: unknown; removed?: boolean; added?: boolean }[]
   remove?: FixRow[]; add?: { date: string; description: string; debit: number; credit: number }[]
 }
-export type NewAccount = { name: string; institution: string; plan: string; type?: string | null }
+export type NewAccount = { name: string; institution: string; plan: string; type?: string | null; currency?: string | null }
 
 const MAY_EDIT = "(SELECT finance_viewer() UNION SELECT subject_id FROM access_grants WHERE viewer_id = finance_viewer() AND level = 'edit')"
 
@@ -137,7 +138,7 @@ const currentDayOf = (at: string) => new Intl.DateTimeFormat("en-CA", { timeZone
 /** Uploads the viewer may work on, newest first, with up to `imported` finished ones. Their rows are read on demand (readUploadRows). */
 export async function readUploads(db: Db, imported = 1000): Promise<Upload[]> {
   const rows = await db.prepare(
-    `SELECT u.*, COALESCE((SELECT ai_parsing FROM people WHERE id = u.person_id), 0) AS ai_on FROM statement_uploads u
+    `SELECT u.*, COALESCE((SELECT ai_parsing FROM people WHERE id = u.person_id), 0) AS ai_on, (SELECT currency FROM accounts WHERE id = u.account_id) AS currency FROM statement_uploads u
      WHERE (CASE WHEN u.account_id IS NULL THEN u.person_id IN ${MAY_EDIT} ELSE u.account_id IN (SELECT account_id FROM account_owners WHERE person_id IN ${MAY_EDIT}) END)
        AND (u.status <> 'imported' OR u.id IN (SELECT id FROM statement_uploads WHERE status = 'imported' ORDER BY updated_at DESC, id DESC LIMIT ?)
          OR EXISTS (SELECT 1 FROM upload_questions q WHERE q.upload_id = u.id AND q.status = 'open'))
@@ -148,7 +149,7 @@ export async function readUploads(db: Db, imported = 1000): Promise<Upload[]> {
   const periods = sources.length ? await db.prepare(`SELECT id, account_id, period FROM sources WHERE id IN (${sources.map(() => "?").join(",")}) ORDER BY period DESC`).all(...sources) : []
   return parsed.map(({ r, detail: { rows: _rows, more: _more, proposal: _proposal, suggestions: _suggestions, source_ids: ids = [], ...detail } }) => ({
     ...detail, id: Number(r.id), accountId: r.account_id ? String(r.account_id) : null, filename: String(r.filename), media: r.media as Upload["media"],
-    status: r.status as UploadStatus, reason: r.reason ? String(r.reason) : null, createdAt: String(r.created_at), uploadedOn: currentDayOf(String(r.created_at)), updatedAt: String(r.updated_at), aiOn: r.ai_on === 1,
+    currency: String(r.currency ?? detail.found?.currency ?? homeCurrency()), status: r.status as UploadStatus, reason: r.reason ? String(r.reason) : null, createdAt: String(r.created_at), uploadedOn: currentDayOf(String(r.created_at)), updatedAt: String(r.updated_at), aiOn: r.ai_on === 1,
     job: (r.job as Upload["job"]) ?? null, steps: JSON.parse(String(r.steps_json)) as UploadStep[],
     statements: periods.filter((p) => ids.includes(Number(p.id)) && p.account_id === r.account_id).map((p) => ({ id: Number(p.id), period: String(p.period) })),
   }))
@@ -171,13 +172,13 @@ export async function readUploadFile(db: Db, id: number): Promise<{ path: string
 /** Open questions in the accounts shown: of uploads in review, and of statements already imported. */
 export async function readQuestions(db: Db): Promise<UploadQuestion[]> {
   const rows = await db.prepare(
-    `SELECT q.id, q.upload_id, q.question, q.detail_json FROM upload_questions q JOIN statement_uploads u ON u.id = q.upload_id
+    `SELECT q.id, q.upload_id, q.question, q.detail_json, a.currency FROM upload_questions q JOIN statement_uploads u ON u.id = q.upload_id LEFT JOIN accounts a ON a.id = u.account_id
      WHERE q.status = 'open' AND u.status IN ('ready', 'imported') ORDER BY q.id`,
   ).all()
   return rows.map((r) => {
     const d = JSON.parse(String(r.detail_json)) as { description: string; date: string; count: number; total_minor: number; personal: boolean; options: string[] }
     return { id: Number(r.id), uploadId: Number(r.upload_id), question: String(r.question), description: d.description, date: d.date, count: d.count,
-      totalMinor: d.total_minor, personal: d.personal, options: d.options }
+      totalMinor: d.total_minor, currency: String(r.currency ?? homeCurrency()), personal: d.personal, options: d.options }
   })
 }
 

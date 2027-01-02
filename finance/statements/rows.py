@@ -52,7 +52,7 @@ def parse_rows(document, institution, sha):
     except (TypeError, ValueError):
         raise ParseError('Rows need a valid statement period') from None
     earliest = (date.fromisoformat(start) - timedelta(days=31)).isoformat()
-    result, seen = Statement(FORMAT, institution, kind, start, end), Counter()
+    result, seen = Statement(FORMAT, institution, kind, start, end, currency=document.get('currency') or 'CAD'), Counter()
     for number, row in enumerate(document.get('rows') or [], start=1):
         text = ' '.join(str(row.get('description') or '').split())
         day = str(row.get('date'))
@@ -79,7 +79,7 @@ def parse_rows(document, institution, sha):
     if not result.flows and not result.assets and document.get('opening') is None:  # a month without activity still proves its balance
         raise ParseError('There are no transactions in this file')
     if document.get('opening') is not None and document.get('closing') is not None:
-        result.balances.append(Balance('CAD', units(document['opening']), sum(f.debit for f in result.flows), sum(f.credit for f in result.flows),
+        result.balances.append(Balance(result.currency, units(document['opening']), sum(f.debit for f in result.flows), sum(f.credit for f in result.flows),
                                        units(document['closing']), {'basis': document.get('basis') or 'balances in the file'}))
         return result.check()
     if result.balances:

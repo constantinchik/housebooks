@@ -8,6 +8,7 @@ from decimal import Decimal
 import json
 from pathlib import Path
 
+from finance.ledger import currencies
 from finance.ledger.database import LedgerDB, default_db
 from finance.networth import quotes, wealth
 
@@ -34,8 +35,8 @@ def main():
     p = sub.add_parser('revoke', help='Stop VIEWER seeing SUBJECT\'s data'); p.add_argument('viewer'); p.add_argument('subject')
     p = sub.add_parser('account-add'); p.add_argument('account'); p.add_argument('--institution', required=True)
     p.add_argument('--name', required=True); p.add_argument('--plan', required=True); p.add_argument('--person', default='P0001')
-    p.add_argument('--opened-on'); p.add_argument('--first-fhsa-year', type=int); p.add_argument('--employer')
-    p.add_argument('--match-cap', help='Yearly employer match cap in dollars')
+    p.add_argument('--currency', choices=currencies.MONEY, help="Default: the household's main currency"); p.add_argument('--opened-on'); p.add_argument('--first-fhsa-year', type=int); p.add_argument('--employer')
+    p.add_argument('--match-cap', help='Yearly employer match cap')
     p = sub.add_parser('plan-set'); p.add_argument('account'); p.add_argument('--plan', required=True)
     p = sub.add_parser('room-add'); p.add_argument('plan'); p.add_argument('--year', type=int, required=True)
     p.add_argument('--as-of', required=True); p.add_argument('--amount', required=True); p.add_argument('--person', default='P0001')
@@ -64,7 +65,7 @@ def main():
     p.add_argument('--person', default='P0001')
     p = sub.add_parser('holding-name', help='What an account holds, as shown in Holdings (e.g. the fund name)')
     p.add_argument('account'); p.add_argument('name'); p.add_argument('--person', default='P0001')
-    p = sub.add_parser('credit-limit', help="A card's credit limit in dollars from a date on (--remove deletes that date's entry)")
+    p = sub.add_parser('credit-limit', help="A card's credit limit from a date on (--remove deletes that date's entry)")
     p.add_argument('account'); p.add_argument('limit', nargs='?'); p.add_argument('--from', dest='effective_from', required=True)
     p.add_argument('--remove', action='store_true'); p.add_argument('--person', default='P0001')
     p = sub.add_parser('statement-waive', help='Settle a month with no statement: --reason no_activity|unavailable|other (--remove un-settles)')
@@ -73,15 +74,15 @@ def main():
     p = sub.add_parser('statement-snooze', help='A statement that is not out yet: its month is not overdue before --until (--remove ends it)')
     p.add_argument('account'); p.add_argument('period'); p.add_argument('--until')
     p.add_argument('--remove', action='store_true'); p.add_argument('--person', default='P0001')
-    p = sub.add_parser('balance-set', help='Dated balance in dollars of a cash account without statements')
+    p = sub.add_parser('balance-set', help='Dated balance of a cash account without statements')
     p.add_argument('account'); p.add_argument('amount'); p.add_argument('--as-of', required=True)
-    p.add_argument('--currency', default='CAD', choices=['CAD', 'USD']); p.add_argument('--note'); p.add_argument('--person', default='P0001')
-    p = sub.add_parser('cash-set', help='Cash on hand in dollars (its own account per currency, created on first use)')
-    p.add_argument('currency', choices=['CAD', 'USD']); p.add_argument('amount'); p.add_argument('--as-of', required=True)
+    p.add_argument('--currency', choices=currencies.MONEY); p.add_argument('--note'); p.add_argument('--person', default='P0001')
+    p = sub.add_parser('cash-set', help='Cash on hand (its own account per currency, created on first use)')
+    p.add_argument('currency', choices=currencies.MONEY); p.add_argument('amount'); p.add_argument('--as-of', required=True)
     p.add_argument('--person', default='P0001')
-    p = sub.add_parser('holding-set', help='Create (no --id) or change a manually entered holding; amounts in dollars')
+    p = sub.add_parser('holding-set', help='Create (no --id) or change a manually entered holding')
     p.add_argument('--id'); p.add_argument('--name'); p.add_argument('--issuer'); p.add_argument('--held-at')
-    p.add_argument('--currency', choices=['CAD', 'USD']); p.add_argument('--liquid', choices=['yes', 'no'])
+    p.add_argument('--currency', choices=currencies.MONEY); p.add_argument('--liquid', choices=['yes', 'no'])
     p.add_argument('--vested'); p.add_argument('--unvested'); p.add_argument('--tax-at-vest', type=float, help='percent')
     p.add_argument('--as-of'); p.add_argument('--next-event'); p.add_argument('--person', default='P0001')
     p = sub.add_parser('holding-archive'); p.add_argument('id'); p.add_argument('--restore', action='store_true'); p.add_argument('--person', default='P0001')
@@ -119,7 +120,7 @@ def run(db, args):
         wealth.set_person(db, args.person, display_name=args.name, authentik_sub=args.sub)
         return {'person': args.person}
     if c == 'account-add':
-        return {'account': wealth.add_account(db, args.account, args.institution, args.name, args.plan, person_id=args.person,
+        return {'account': wealth.add_account(db, args.account, args.institution, args.name, args.plan, person_id=args.person, currency=args.currency,
                                               opened_on=args.opened_on, first_fhsa_year=args.first_fhsa_year, employer=args.employer,
                                               match_cap_minor=cents(args.match_cap) if args.match_cap else None)}
     if c == 'plan-set':
@@ -156,7 +157,7 @@ def run(db, args):
         return {'account': args.account, 'holding_name': args.name}
     if c == 'credit-limit':
         if not args.remove and args.limit is None:
-            raise SystemExit('credit-limit needs a limit in dollars, or --remove')
+            raise SystemExit('credit-limit needs a limit, or --remove')
         return wealth.set_credit_limit(db, args.person, args.account, None if args.remove else cents(args.limit), args.effective_from, remove=args.remove, actor='cli')
     if c == 'statement-waive':
         return wealth.set_statement_waiver(db, args.person, args.account, args.period, args.reason, args.note, remove=args.remove, actor='cli')

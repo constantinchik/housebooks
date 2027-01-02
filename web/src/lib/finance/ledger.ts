@@ -6,10 +6,11 @@ import { merchantKey } from "./merchants"
 import { currentView } from "./person-view"
 import { closeLedgerPools, databaseUrl, LedgerError, pool } from "./pool"
 import { currentViewer } from "./session"
+import { homeFrom, setHome } from "./home"
 import { setHouseholdZone } from "./zone"
 import { summarize, type GroupRow, type MonthSummary } from "./summary"
 
-export const SCHEMA_VERSION = 36
+export const SCHEMA_VERSION = 37
 
 export { LedgerError, closeLedgerPools, databaseUrl }
 
@@ -94,8 +95,11 @@ export async function withLedger<T>(read: (db: Db) => Promise<T>, url?: string, 
         throw new LedgerError(`Unsupported ledger schema ${version}; this app reads schema ${SCHEMA_VERSION}.`)
       }
       if (!(await has("monthly_transactions"))) throw new LedgerError("Ledger is missing the monthly_transactions view.")
-      const zone = await db.prepare("SELECT value FROM household_settings WHERE key = 'timezone'").get()
-      if (who) setHouseholdZone(zone ? String(zone.value) : undefined)
+      if (who) {
+        const chosen = new Map((await db.prepare("SELECT key, value FROM household_settings").all()).map((r) => [String(r.key), String(r.value)]))
+        setHouseholdZone(chosen.get("timezone"))
+        setHome(homeFrom(chosen))
+      }
       return await read(db)
     } finally {
       await client.query("ROLLBACK")

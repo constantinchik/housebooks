@@ -7,10 +7,8 @@ balances and still be confirmed by the person.
 """
 from calendar import monthrange
 from collections import Counter, defaultdict
-import csv
 from datetime import date, datetime
 import hashlib
-import io
 import json
 from pathlib import Path
 import re
@@ -35,7 +33,7 @@ LABELS = {'cibc-chequing': 'CIBC bank account', 'rbc-chequing': 'RBC bank accoun
           'walmart-mastercard': 'Walmart Mastercard', 'shakepay-card': 'Shakepay card', 'shakepay-wallet': 'Shakepay wallet',
           'amex-csv': 'Amex CSV', WEALTHSIMPLE: 'Wealthsimple CSV', ROWS: 'Your CSV'}
 DATE_FORMATS = {'YYYY-MM-DD': '%Y-%m-%d', 'YYYY/MM/DD': '%Y/%m/%d', 'YYYYMMDD': '%Y%m%d', 'MM/DD/YYYY': '%m/%d/%Y', 'DD/MM/YYYY': '%d/%m/%Y',
-                'MM-DD-YYYY': '%m-%d-%Y', 'DD-MM-YYYY': '%d-%m-%Y', 'D Mon YYYY': '%d %b %Y', 'Mon D, YYYY': '%b %d, %Y', 'MM/DD/YY': '%m/%d/%y'}
+                'MM-DD-YYYY': '%m-%d-%Y', 'DD-MM-YYYY': '%d-%m-%Y', 'DD.MM.YYYY': '%d.%m.%Y', 'DD.MM.YY': '%d.%m.%y', 'D Mon YYYY': '%d %b %Y', 'Mon D, YYYY': '%b %d, %Y', 'MM/DD/YY': '%m/%d/%y'}
 BANK_NAMES = {'cibc': r'\bcibc\b', 'rbc': r'\brbc\b|royal bank', 'walmart': r'walmart', 'shakepay': r'shakepay'}
 CONFIG = {'shakepay_card_control': 'paired_funding'}
 KEPT = ('proposal', 'suggestions', 'found', 'matched', 'notes')  # survives reading a file again
@@ -152,9 +150,12 @@ def _month_end(day):
 
 def _documents(db, row, content):
     """(documents to import, label) for a file this code can read; raises ParseError when it can't, or _Columns."""
-    base = {'path': row['path'], 'account': row['account_id'], 'currency': 'CAD', 'binding_reason': 'Confirmed on upload'}
+    base = {'path': row['path'], 'account': row['account_id'], 'currency': db.account(row['account_id'])['currency'], 'binding_reason': 'Confirmed on upload'}
     detail = json.loads(row['detail_json'])
     if detail.get('proposal'):
+        printed = (detail.get('found') or {}).get('currency')
+        if printed and printed != base['currency']:
+            raise ParseError(f'This statement is in {printed}, but the account is in {base["currency"]}. Choose the right account')
         plan = (detail.get('found') or {}).get('plan')
         if plan and (plan in identify.OWED) != (_kind(db, row['account_id']) == 'credit'):
             raise ParseError(f'This is a statement of {"a credit card or loan" if plan in identify.OWED else "a bank account"}, and the account chosen is not. Choose the right account')
@@ -177,7 +178,7 @@ def _documents(db, row, content):
                 continue
             return [{**base, 'format': fmt, 'institution_confirmed': True}], fmt
         raise _Unreadable('This statement layout is not supported yet')
-    rows = list(csv.reader(io.StringIO(_text(content))))
+    rows = identify.csv_rows(_text(content))
     header = [c.strip() for c in rows[0]] if rows else []
     if set(AMEX_COLUMNS) <= set(header):
         sample = next((r[header.index('Date')] for r in rows[1:] if len(r) == len(header)), '')
@@ -298,6 +299,9 @@ def _day(text, fmt):
 
 def _amount(text):
     clean = re.sub(r'[^\d.,()\-−]', '', str(text or ''))
+    decimal = re.fullmatch(r'(\(?[-−]?[\d.]+),(\d{1,2})(\)?[-−]?)', clean)
+    if decimal:  # 1.234,56: a comma with one or two digits after it is the decimal sign
+        clean = decimal[1].replace('.', '') + '.' + decimal[2] + decimal[3]
     return units(clean) if re.search(r'\d', clean) else None
 
 
@@ -615,10 +619,10 @@ def read(db, upload_id, root=None):
     have = sum(e['transaction_counts']['existing'] for e in mine)
     decided = decide(db, row, mine, config, kept.get('suggestions') or {})
     preview = [{k: v for k, v in r.items() if k != 'key'} for r in decided[:PREVIEW_ROWS]]
-    balances = [b for e in mine for b in e['result']['balances'] if b['symbol'] == 'CAD']
+    balances = [b for e in mine for b in e['result']['balances'] if b['symbol'] == db.account(row['account_id'])['currency']]
     columns = {}
     if row['media'] == 'csv' and fmt == ROWS:  # so the columns can still be corrected
-        rows = list(csv.reader(io.StringIO(_text(_content(row)))))
+        rows = identify.csv_rows(_text(_content(row)))
         saved = json.loads(db.connection.execute('SELECT columns_json FROM csv_columns WHERE account_id=?', (row['account_id'],)).fetchone()[0])
         columns = {'sample': [r[:20] for r in rows[:6]], 'guess': {k: v for k, v in saved.items() if k != 'header'}}
     return _save(db, upload_id, 'ready', fmt=fmt, detail={
@@ -632,7 +636,7 @@ def set_columns(db, upload_id, columns, *, actor='web'):
     row = _row(db, upload_id)
     if row['media'] != 'csv' or row['status'] in ('imported', 'dismissed'):
         raise UploadError('This file has no columns to choose')
-    rows = list(csv.reader(io.StringIO(_text(_content(row)))))
+    rows = identify.csv_rows(_text(_content(row)))
     clean = {**check_columns(columns if isinstance(columns, dict) else {}, max(map(len, rows))), 'header': [c.strip() for c in rows[0]]}
     try:
         csv_documents({}, rows, clean, _kind(db, row['account_id']))  # say what's wrong before remembering it
@@ -828,7 +832,7 @@ def propose(db, upload_id, proposal, found=None):
     if not row['account_id']:
         if not found.get('plan'):
             raise UploadError('Choose the account first')
-        parse_rows({**proposal, 'account_kind': 'credit' if found['plan'] in identify.OWED else 'bank'}, 'Statement', row['sha256'])
+        parse_rows({**proposal, 'account_kind': 'credit' if found['plan'] in identify.OWED else 'bank', 'currency': found.get('currency')}, 'Statement', row['sha256'])
     _save(db, upload_id, 'unreadable', reason=row['reason'], detail={**before, 'found': found, 'proposal': proposal})
     result = read(db, upload_id)
     if result['status'] not in ('ready', 'needs_account'):  # never keep a reading that doesn't add up

@@ -54,7 +54,7 @@ export function UploadCard({ upload, stage, questions, accounts, admin }: { uplo
   const retry = failed && (upload.status === "problem" || Boolean(upload.ai_can)) // a damaged or locked file stays that way
   const status = imported ? `${plural(upload.added ?? 0, "transaction")} added`
     : upload.job ? step?.detail || "Working on it"
-    : upload.status === "ready" ? [plural(adding, "new transaction"), here ? `${here} already here` : null, upload.coins ? plural(upload.coins, "coin movement") : null, upload.closing_minor != null ? `adds up to ${formatCents(upload.closing_minor, "CAD")}` : null].filter(Boolean).join(" · ")
+    : upload.status === "ready" ? [plural(adding, "new transaction"), here ? `${here} already here` : null, upload.coins ? plural(upload.coins, "coin movement") : null, upload.closing_minor != null ? `adds up to ${formatCents(upload.closing_minor, upload.currency)}` : null].filter(Boolean).join(" · ")
     : null
   const importButton = (className: string) => upload.status === "ready" && !upload.job
     ? <Button size="sm" className={className} disabled={pending} onClick={() => run(() => importUpload(upload.id, skip))}>{pending ? "Importing…" : adding ? `Import ${adding}` : "Import"}</Button> : null
@@ -152,7 +152,7 @@ function Details({ upload }: { upload: Upload }) {
             <ul className="max-h-[60dvh] divide-y overflow-y-auto rounded-lg border">
               {data.rows.map((r, i) => (
                 <li key={i} className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-3 py-2 text-sm ${r.new ? "" : "opacity-50"}`}>
-                  <Tip label={r.name !== r.description ? `Statement: ${r.description}` : null}><span className="justify-self-start wrap-anywhere">{r.name}</span></Tip><span className="text-right font-mono tabular-nums">{r.amount_minor < 0 ? "+" : ""}{formatCents(Math.abs(r.amount_minor), "CAD")}</span>
+                  <Tip label={r.name !== r.description ? `Statement: ${r.description}` : null}><span className="justify-self-start wrap-anywhere">{r.name}</span></Tip><span className="text-right font-mono tabular-nums">{r.amount_minor < 0 ? "+" : ""}{formatCents(Math.abs(r.amount_minor), upload.currency)}</span>
                   <span className="text-xs text-muted-foreground">{r.date} · {r.kind === "spending" ? r.category ? categories.name(r.category) : "No category yet" : NOT_SPENDING_LABELS[r.kind] ?? r.kind}{r.by ? ` (${BY[r.by]})` : ""}</span>{r.new ? <span /> : <Badge variant="outline" className="justify-self-end">Already here</Badge>}
                 </li>
               ))}

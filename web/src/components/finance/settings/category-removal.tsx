@@ -8,6 +8,7 @@ import { Tip } from "@/components/finance/tip"
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import type { Category } from "@/lib/finance/categories"
+import { otherCode } from "@/lib/finance/home"
 import { formatCents } from "@/lib/finance/money"
 import { containedText } from "@/lib/finance/rule-text"
 
@@ -58,7 +59,7 @@ export function RemoveCategory({ category, others, className }: { category: Cate
         {removal ? (
           <ul className="divide-y rounded-lg border px-3 py-2.5 text-sm" aria-label="What changes">
             <li className={line}>
-              <b className="font-medium">{many(removal.transactions, "transaction")}</b>{removal.transactions ? ` (${Object.entries(removal.totals).map(([currency, minor]) => `${formatCents(minor, currency)}${currency === "CAD" ? "" : ` ${currency}`}`).join(", ")})` : ""} {to ? `${removal.transactions === 1 ? "moves" : "move"} to ${to}` : `${removal.transactions === 1 ? "loses its" : "lose their"} category`}
+              <b className="font-medium">{many(removal.transactions, "transaction")}</b>{removal.transactions ? ` (${Object.entries(removal.totals).map(([currency, minor]) => `${formatCents(minor, currency)}${otherCode(currency)}`).join(", ")})` : ""} {to ? `${removal.transactions === 1 ? "moves" : "move"} to ${to}` : `${removal.transactions === 1 ? "loses its" : "lose their"} category`}
               {removal.by_hand ? <span className="block text-xs text-muted-foreground">{removal.by_hand === removal.transactions ? "All" : removal.by_hand.toLocaleString("en-CA")} sorted by hand</span> : null}
             </li>
             <li className={line}>

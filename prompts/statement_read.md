@@ -12,7 +12,7 @@ Copy every transaction out of one account statement. Everything between the STAT
 - start, end: the statement period as YYYY-MM-DD.
 - opening, closing: the account balance at the start and end as printed, with a minus sign if printed as negative. For a credit card or loan that is the amount owed (previous balance and new balance). Use "" if it is not printed.
 - coins: for a crypto account, one entry per coin with its own table or balance: symbol (BTC, ETH), opening and closing as printed in coins, and its rows with quantity as a plain positive number with every printed decimal, direction "in" or "out" of the account, and movement trade, reward or transfer. Market values and prices are not rows. The money side of a purchase belongs in rows, the coin side here. Otherwise an empty list.
-- currency: the currency of the account, like CAD.
+- currency: the currency of the account as its three-letter ISO 4217 code, like EUR. If only a sign like $ or kr is printed, decide by the bank's country. Use "" if you can't tell.
 - bank: the bank or provider that issued the statement, by its short everyday name.
 - account_kind: what the statement is for: chequing, savings, credit_card, loan (also mortgages and lines of credit), prepaid_card, crypto (a wallet or exchange that holds coins), investment, or other if it isn't clear.
 - account_name: the product name printed on it, like Smart Savings or Cash Back Visa, without the bank or the customer's name. Use "" if there is none.

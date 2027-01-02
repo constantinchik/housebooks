@@ -1,6 +1,7 @@
 import { NetWorthView, type RoomResult } from "@/components/finance/networth/networth-view"
 import { LedgerProblem } from "@/components/finance/ledger-problem"
 import { financeApi } from "@/lib/finance/finance-api"
+import { readMe } from "@/lib/finance/household"
 import { LedgerError, withLedger } from "@/lib/finance/ledger"
 import { readNetWorth, readSettings, type NetWorthModel } from "@/lib/finance/networth"
 import { currentView } from "@/lib/finance/person-view"
@@ -54,6 +55,7 @@ export default async function NetWorthPage() {
       title={scope.people.length > 1 ? "Household" : scope.people[0]?.name ?? ""}
       personId={scope.people.length === 1 ? scope.people[0].id : null}
       canEdit={scope.canEdit}
+      admin={(await readMe()).admin}
     />
   )
 }

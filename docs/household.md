@@ -10,6 +10,9 @@
 - Receipts match only charges on accounts of the person whose mail they came from.
 - Shared by everyone: categories, brands, prices, yearly limits, and the household settings (`finance/household/settings.py`: time zone, live prices, AI models, signing out of Authentik). Rules and merchant names stay personal.
 
+## The setup guide
+`/setup` opens by itself when someone first comes to the Spending page: for an admin the household (currencies, Canadian accounts, time zone), connections and people; for others sharing; for everyone their first statements or accounts. Finishing or skipping it sets `setup_guide` in `person_settings`. Each step is the same form as its own page. Admin → Household opens it again, or shows it to everyone once more.
+
 ## Signing in
 `FINANCE_AUTH` in `deploy/finance.env` chooses one way for everyone.
 

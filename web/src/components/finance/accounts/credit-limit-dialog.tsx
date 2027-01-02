@@ -21,7 +21,7 @@ function useSave(close: () => void) {
 }
 
 /** Add a card's credit limit, or remove an earlier one. Each limit applies from its date on, so earlier statements keep the limit they had. */
-function CreditLimitDialogInner({ accountId, name, history, today, className }: { accountId: string; name: string; history: CreditLimit[]; today: string; className?: string }) {
+function CreditLimitDialogInner({ accountId, currency, name, history, today, className }: { accountId: string; currency: string; name: string; history: CreditLimit[]; today: string; className?: string }) {
   const [open, setOpen] = useState(false)
   const [state, action, pending] = useSave(() => setOpen(false))
   const current = history.at(-1)
@@ -43,7 +43,7 @@ function CreditLimitDialogInner({ accountId, name, history, today, className }: 
         <form action={action} className="grid grid-cols-2 gap-3">
           <input type="hidden" name="account_id" value={accountId} />
           <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
-            <Label htmlFor="cl-limit">Limit (CAD)</Label>
+            <Label htmlFor="cl-limit">Limit ({currency})</Label>
             <Input id="cl-limit" name="limit" inputMode="decimal" defaultValue={current ? String(current.limit / 100) : ""} required />
           </div>
           <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
@@ -62,7 +62,7 @@ function CreditLimitDialogInner({ accountId, name, history, today, className }: 
             <ul className="space-y-1">
               {[...history].reverse().map((entry) => (
                 <li key={entry.effectiveFrom} className="flex items-center justify-between gap-3 text-sm">
-                  <span className="font-mono tabular-nums">{formatCents(entry.limit, "CAD")}</span>
+                  <span className="font-mono tabular-nums">{formatCents(entry.limit, currency)}</span>
                   <span className="text-xs text-muted-foreground">since {entry.effectiveFrom}</span>
                   <form action={action} className="ml-auto">
                     <input type="hidden" name="account_id" value={accountId} />

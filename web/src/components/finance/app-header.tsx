@@ -16,6 +16,7 @@ import { FinanceSidebarControls } from "./finance-sidebar-controls"
 import { FinanceUserMenu } from "./finance-user-menu"
 import { PageFrame } from "@/components/layout/page/page-frame"
 import { ledgerUpdatedAt, withLedger } from "@/lib/finance/ledger"
+import { home } from "@/lib/finance/home"
 import { currentView, HOUSEHOLD } from "@/lib/finance/person-view"
 import { viewerPerson, visiblePeople, type Person } from "@/lib/finance/scope"
 import { currentViewer, signInMode, signedOut } from "@/lib/finance/session"
@@ -26,6 +27,7 @@ import type { Category } from "@/lib/finance/categories"
 import { readCategories } from "@/lib/finance/category-list"
 import { BrandsProvider } from "./brand-mark"
 import { CategoriesProvider } from "./category-marks"
+import { HouseholdMoney } from "./household-money"
 import { CanEditProvider } from "./can-edit"
 import { TransactionEdits } from "./transactions/transaction-edits"
 import { ConnectionSidebarNotice } from "./sign-in/connection-notice"
@@ -89,7 +91,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         <PageFrame contentClassName="overflow-x-hidden">
           <div data-page-content className="@container/page mx-auto min-h-full w-full max-w-[1120px] p-3 has-[[data-wide-page]]:max-w-[1920px] md:p-6">
             {view ? <ViewingBanner label={household ? "Household" : other!.name} readOnly={other?.level === "view"} /> : null}
-            <CategoriesProvider categories={categories}><BrandsProvider settings={brands}><CanEditProvider value={other ? other.level === "edit" : true}><TransactionEdits>{children}</TransactionEdits></CanEditProvider></BrandsProvider></CategoriesProvider>
+            <HouseholdMoney home={home()}><CategoriesProvider categories={categories}><BrandsProvider settings={brands}><CanEditProvider value={other ? other.level === "edit" : true}><TransactionEdits>{children}</TransactionEdits></CanEditProvider></BrandsProvider></CategoriesProvider></HouseholdMoney>
           </div>
         </PageFrame>
       </div>

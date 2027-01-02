@@ -1,5 +1,6 @@
 import Image from "next/image"
 import { ItemMark } from "@/components/finance/marks"
+import { otherCode } from "@/lib/finance/home"
 import { formatCents } from "@/lib/finance/money"
 import type { InventoryItem, ItemArchive } from "@/lib/finance/purchases"
 import { dayLabel } from "@/lib/finance/view"
@@ -11,7 +12,7 @@ import { cn } from "@/lib/utils"
 export const fullDate = (date: string) => `${dayLabel(date)}, ${date.slice(0, 4)}`
 
 export function money(cents: number, currency: string | null) {
-  return currency ? `${formatCents(cents, currency)}${currency === "CAD" ? "" : ` ${currency}`}` : (cents / 100).toFixed(2)
+  return currency ? `${formatCents(cents, currency)}${otherCode(currency)}` : (cents / 100).toFixed(2)
 }
 
 /** "Sold for $250.00 on Mar 4, 2030" */

@@ -23,7 +23,7 @@ describe("groups table", () => {
 
   it("sorts each way, keeping groups without the value last", () => {
     const groups = [group("B", { startDate: "2030-01-01", spending: { CAD: 1000 } }), group("Empty"), group("A", { startDate: "2030-02-01", spending: { USD: 900 } })]
-    const names = (sort: string, rate?: number) => sortGroups(groups, sort, rate).map((g) => g.name)
+    const names = (sort: string, rate?: number) => sortGroups(groups, sort, rate ? { USD: rate } : {}).map((g) => g.name)
     expect(names("date-desc")).toEqual(["A", "B", "Empty"])
     expect(names("date-asc")).toEqual(["B", "A", "Empty"])
     expect(names("amount-desc", 1.4)).toEqual(["A", "B", "Empty"])

@@ -113,7 +113,7 @@ To stop someone: **Pause** in Admin → People. Their data is kept. With Authent
 - **Google** needs HTTPS with a public name, or `http://localhost`; the page says so when it can't work. Google is asked to exchange a made-up code, which tells a wrong client from a right one.
 - **Gmail:** each person then connects their own under Settings → Connections ([household.md](household.md#gmail)).
 
-**Admin → Server** has the household's time zone (the first person's browser sets it) and explains how the install runs: what each setting that needs a restart is for (with Authentik its values too, never the secret), and the steps to change it. A choice in the app wins over the same setting in the file.
+**Admin → Household** has the currencies, Canadian accounts and the time zone (with password sign-in the first person's browser sets it). **Admin → Server** explains how the install runs: what each setting that needs a restart is for (with Authentik its values too, never the secret), and the steps to change it. A choice in the app wins over the same setting in the file.
 
 ## Publish a release
 Push a tag such as `v1.0.0`. GitHub runs the checks, builds the images for Intel and ARM, installs them like a new user would (`scripts/test-install.sh`) and publishes them with `install/compose.yaml`. A tag such as `v1.1.0-rc1` is a preview and doesn't become `latest`. Nothing is published while the repository is private.

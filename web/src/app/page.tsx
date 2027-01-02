@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { redirect } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { CategoryName, CategoryTile, ChangeMark, changeTone, PartialMark } from "@/components/finance/marks"
 import { HintRows, LineMark, Swatch } from "@/components/finance/hint-rows"
@@ -31,6 +32,7 @@ import { SetupCard } from "@/components/finance/setup-card"
 import { financeApi } from "@/lib/finance/finance-api"
 import { readMe, readSetup, type Setup } from "@/lib/finance/household"
 import { currentView } from "@/lib/finance/person-view"
+import { guidePending } from "@/lib/finance/setup"
 import { LedgerError, allSpendingTransactions, latestTransactionDate, ledgerCoverage, monthlySummaries, withLedger } from "@/lib/finance/ledger"
 import { merchantTransactionsHref } from "@/lib/finance/merchants"
 import { formatCents, formatChange } from "@/lib/finance/money"
@@ -47,13 +49,14 @@ async function anyConnection(): Promise<boolean | undefined> {
 }
 
 export default async function OverviewPage() {
-  let data: { setup: Setup | null; summaries: MonthSummary[]; coverage: Awaited<ReturnType<typeof ledgerCoverage>>; spending: Awaited<ReturnType<typeof allSpendingTransactions>> }
+  let data: { guide: boolean; setup: Setup | null; summaries: MonthSummary[]; coverage: Awaited<ReturnType<typeof ledgerCoverage>>; spending: Awaited<ReturnType<typeof allSpendingTransactions>> }
   try {
-    data = (await withLedger(async (db) => ({ setup: (await latestTransactionDate(db)) || (await currentView()) ? null : (await readSetup(db)), summaries: (await monthlySummaries(db)), coverage: (await ledgerCoverage(db)), spending: (await allSpendingTransactions(db)) })))
+    data = (await withLedger(async (db) => ({ guide: !(await currentView()) && (await guidePending(db)), setup: (await latestTransactionDate(db)) || (await currentView()) ? null : (await readSetup(db)), summaries: (await monthlySummaries(db)), coverage: (await ledgerCoverage(db)), spending: (await allSpendingTransactions(db)) })))
   } catch (error) {
     if (error instanceof LedgerError) return <LedgerProblem message={error.message} />
     throw error
   }
+  if (data.guide) redirect("/setup") // the first time here; finishing or skipping it leads back
   const { summaries, coverage } = data
   const categories = await loadCategories()
   const currency = primaryCurrency(summaries)

@@ -235,7 +235,7 @@ def _insert(db, row, wanted, reason):
         status = ('classified' if category else 'needs_review') if kind == 'spending' else f'excluded_{kind}'
         public = db.insert('transactions', {
             'id': 'correction_' + digest([source['sha256'], number, fact])[:32], 'date': flow.date, 'processed_date': flow.posted, 'description': flow.description, 'amount': quantity(flow.signed),
-            'currency': 'CAD', 'kind': kind, 'accepted_category': category, 'status': status, 'namespace': db.account(row['account_id'])['namespace'],
+            'currency': db.account(row['account_id'])['currency'], 'kind': kind, 'accepted_category': category, 'status': status, 'namespace': db.account(row['account_id'])['namespace'],
             'raw': {'source_type': flow.source_type, 'description': flow.description, 'debit': quantity(flow.debit), 'credit': quantity(flow.credit), 'rows': flow.evidence, 'correction': reason},
             'provenance': [provenance]}, account=row['account_id'])
         db.connection.execute('INSERT INTO transaction_sources VALUES(?,?,?,?,?)', (public, source['id'], number, fact, 1))
@@ -265,6 +265,7 @@ def work(open_db, lock, job, still, *, ask=None):
         row = uploads._row(db, job['id'])
         fix, rows, categories = _fix(row), _rows(db, row), db.categories
         similar, plan, institution = _similar(db, row, rows), uploads.plan_of(db, row['account_id']), db.account(row['account_id'])['institution']
+        currency = db.account(row['account_id'])['currency']
         content = uploads._content(row)
     base = {'said': fix['said'], 'at': wealth._now()}
     if len(rows) > MAX_ROWS:
@@ -285,8 +286,8 @@ def work(open_db, lock, job, still, *, ask=None):
         remove = [_shown(here.get(r['id']) or others[r['id']], why=' '.join(r['why'].split())[:120], **({'similar': True} if r['id'] in others else {})) for r in found['remove'] if r['id'] in here or r['id'] in others]
         if found['reread'] and row['media'] == 'pdf':
             try:
-                proposal, _ = reader.read_statement(content, plan, institution, notes=fix['said'], known=True, ask=ask)
-                statement = parse_rows({**proposal, 'account_kind': 'credit' if plan in wealth.OWED else 'bank'}, institution, row['sha256'])
+                proposal, _ = reader.read_statement(content, plan, institution, notes=fix['said'], known=True, currency=currency, ask=ask)
+                statement = parse_rows({**proposal, 'account_kind': 'credit' if plan in wealth.OWED else 'bank', 'currency': currency}, institution, row['sha256'])
                 missing, extra = _difference([r for r in rows if r['id'] not in {x['id'] for x in remove}], statement.flows)
                 remove += [_shown(r, why='Not in the new reading of the file') for r in missing]
                 add = [vars(f) for f in extra]

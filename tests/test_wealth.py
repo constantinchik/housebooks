@@ -122,7 +122,7 @@ class LedgerTests(unittest.TestCase):
 
     def test_new_accounts_belong_to_p0001(self):
         c = self.db.connection
-        self.assertEqual(self.db.schema_version(), 36)
+        self.assertEqual(self.db.schema_version(), 37)
         self.assertEqual(tuple(c.execute("SELECT person_id, share_bp FROM account_owners WHERE account_id='bank-cad'").fetchone()), ('P0001', 10000))
         self.db.add_account('later-cad', 'SyntheticBank', 'later-cad', 'Added after schema 5')
         self.assertEqual(c.execute("SELECT person_id FROM account_owners WHERE account_id='later-cad'").fetchone()[0], 'P0001')
@@ -182,7 +182,7 @@ class LedgerTests(unittest.TestCase):
         other = wealth.add_person(self.db, 'Other')
         with self.assertRaises(WealthError):
             wealth.set_holding(self.db, other, first, vested_minor=1)  # not theirs
-        for bad in ({'tax_rate_bp': 20000}, {'currency': 'EUR'}, {'name': ''}, {'vested_minor': -1}, {'liquid': 'yes'}, {'colour': 'x'}):
+        for bad in ({'tax_rate_bp': 20000}, {'currency': 'JPY'}, {'name': ''}, {'vested_minor': -1}, {'liquid': 'yes'}, {'colour': 'x'}):
             with self.assertRaises(WealthError):
                 wealth.set_holding(self.db, 'P0001', **{'name': 'X', 'as_of': '2030-01-01', **bad})
         self.assertEqual(self.db.connection.execute("SELECT COUNT(*) FROM wealth_events WHERE entity='holding'").fetchone()[0], 4)
@@ -202,7 +202,7 @@ class LedgerTests(unittest.TestCase):
         with self.assertRaises(WealthError):
             wealth.set_balance(self.db, other, account, '2026-12-13', 1)
         with self.assertRaises(WealthError):
-            wealth.set_cash_on_hand(self.db, 'P0001', 'EUR', '2026-12-13', 1)
+            wealth.set_cash_on_hand(self.db, 'P0001', 'JPY', '2026-12-13', 1)
         wealth.add_account(self.db, 'syn-tfsa', 'SyntheticBroker', 'Synthetic TFSA', 'TFSA')
         wealth.set_balance(self.db, 'P0001', 'syn-tfsa', '2026-12-13', 1)  # kept as a value snapshot, like a statement's
         self.assertEqual(c.execute("SELECT value_minor FROM value_snapshots WHERE account_id='syn-tfsa'").fetchone()[0], 1)
@@ -237,6 +237,13 @@ class LedgerTests(unittest.TestCase):
         self.db = LedgerDB(self.path, create=False)
 
 
+def old_account(db, account, plan, institution='SyntheticBank'):
+    """An account as an older schema kept it; the functions of today write today's columns."""
+    db.connection.execute('INSERT INTO accounts VALUES(?,?,?,?)', (account, institution, account, account))
+    db.connection.execute("INSERT INTO account_owners(account_id,person_id,share_bp) VALUES(?,'P0001',10000)", (account,))
+    db.connection.execute('INSERT INTO account_plans(account_id,plan) VALUES(?,?)', (account, plan))
+
+
 class HoldingsMigrationTests(unittest.TestCase):
     def test_schema_15_turns_the_employer_equity_value_into_the_first_holding(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -259,9 +266,9 @@ class HoldingsMigrationTests(unittest.TestCase):
             pg.test_database(path, create=True, empty=True)
             with LedgerDB(path, upgrade=False) as db:
                 legacy = wealth.cash_account_id('P0001', 'CAD')
-                wealth.add_account(db, legacy, 'cash', 'Cash on hand (CAD)', 'CASH')
-                wealth.add_account(db, 'checking', 'SyntheticBank', 'Checking', 'CASH')
-                wealth.set_balance(db, 'P0001', legacy, '2030-01-01', 1200)
+                old_account(db, legacy, 'CASH', 'cash')
+                old_account(db, 'checking', 'CASH')
+                db.connection.execute("INSERT INTO account_balances(account_id,as_of,currency,amount_minor,created_at) VALUES(?,'2030-01-01','CAD',1200,'x')", (legacy,))
                 self.assertTrue(db.upgrade_schema())
                 plans = dict(db.connection.execute('SELECT account_id, plan FROM account_plans').fetchall())
                 self.assertEqual(plans, {legacy: 'CASH_ON_HAND', 'checking': 'CASH'})
@@ -273,8 +280,8 @@ class HoldingsMigrationTests(unittest.TestCase):
             pg.test_database(path, create=True, empty=True)
             with LedgerDB(path, upgrade=False) as db:
                 c = db.connection
-                wealth.add_account(db, 'synthetic-prepaid', 'SyntheticPay', 'Synthetic Card', 'CARD')
-                wealth.add_account(db, 'synthetic-credit', 'SyntheticBank', 'Synthetic Visa', 'CARD')
+                old_account(db, 'synthetic-prepaid', 'CARD')
+                old_account(db, 'synthetic-credit', 'CARD')
                 from finance.ledger import database
                 with mock.patch.object(database, 'MIGRATIONS', [m for m in database.MIGRATIONS if m[0] < 19]):
                     self.assertTrue(db.upgrade_schema())

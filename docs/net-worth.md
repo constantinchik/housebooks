@@ -2,7 +2,7 @@
 
 ## Rules
 - **What you hold comes from confirmed data only:** statements, exports and values entered by hand. A deposit seen after the last statement shows as pending.
-- **Prices are live, quantities are not.** finance-api fetches BTC, ETH, XEQT and USD/CAD every 5 minutes, sending only the symbols. An old price is marked stale; a missing one shows units and no value.
+- **Prices are live, quantities are not.** finance-api fetches exchange rates, BTC, ETH and (with Canadian accounts on) XEQT every 5 minutes, sending only the symbols. An old price is marked stale; a missing one shows units and no value.
 - Fund units use the price printed on the latest statement. Private holdings use the value entered by hand and count only what is vested.
 - Cards and loans are subtracted. Joint accounts count by share.
 - History uses month-ends. A value carried over from an earlier month is marked.
@@ -10,7 +10,16 @@
 - Every entry is audited in `wealth_events`.
 - The order is the same everywhere: cash, registered, private holdings, crypto.
 
+## Currencies
+- **Every account has one currency**, chosen when it is added and fixed once an amount is in it. Its statements, balances and limits are in it; a statement in another one is refused. Cash on hand is an account per currency.
+- **The household's main currency** (Admin → Household) is what totals are counted in and what leads on Spending. Changing it converts, and never rewrites, what is there. Spending in other currencies keeps its own totals.
+- Rates are kept as quotes named `USD-EUR`, always through the US dollar: Yahoo Finance, else the Bank of Canada or the European Central Bank. A month-end uses that day's rate.
+- **No rate, no guess:** the amount shows in its own currency, is left out of totals, and the page says so.
+- The list is in `finance/ledger/currencies.py` and `web/src/lib/finance/currencies.ts`: two decimals only.
+
 ## Contribution room
+Shown with Canadian accounts on (Admin → Household; on by itself when the main currency is CAD), or while someone has such an account. Always in Canadian dollars.
+
 Pure functions in `finance/networth/room.py`; each returns its steps, and the page shows them. The starting point is the figure from CRA, entered once a year. Yearly limits are in `finance/networth/registered_limits.py` with their sources; a missing year is unknown, never guessed.
 
 - **TFSA:** a withdrawal gives room back on January 1 of the next year.

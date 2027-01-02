@@ -30,7 +30,8 @@ class SettingsTests(Household):
         with self.db() as db:
             settings.load(db)  # as after a restart
         self.assertEqual((settings.value('timezone'), settings.value('prices')), ('Europe/Berlin', 'off'))
-        self.assertEqual(self.save(timezone='', prices=None), {'timezone': 'America/Toronto', 'prices': 'on', 'ai_model': None, 'ai_small_model': None, 'authentik_sign_out': 'off'})
+        self.assertEqual(self.save(timezone='', prices=None), {'timezone': 'America/Toronto', 'prices': 'on', 'ai_model': None, 'ai_small_model': None, 'authentik_sign_out': 'off',
+                                                              'currency': 'CAD', 'currencies': '', 'canadian_accounts': 'on'})
 
     def test_only_the_admin_and_only_known_values(self):
         with self.assertRaises(AccessError):

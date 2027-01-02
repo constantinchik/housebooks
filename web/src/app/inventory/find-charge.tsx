@@ -9,6 +9,7 @@ import { useCanEdit } from "@/components/finance/can-edit"
 import { BrandMark } from "@/components/finance/brand-mark"
 import { AccountMark, accountLabel } from "@/components/finance/entity"
 import { iconOnPhones } from "@/components/finance/page-heading"
+import { otherCode } from "@/lib/finance/home"
 import { formatCents } from "@/lib/finance/money"
 import type { ChargeOption } from "@/lib/finance/purchases"
 import { cn } from "@/lib/utils"
@@ -89,7 +90,7 @@ function Picker({ recordId, close }: { recordId: string; close: () => void }) {
                         {[charge.date, accountLabel(charge.account, charge.presentation), charge.id, charge.hasReceipt && "Has a receipt"].filter(Boolean).join(" · ")}
                       </span>
                     </span>
-                    <span className="shrink-0 text-right font-mono text-sm tabular-nums">{formatCents(charge.amount, charge.currency)}{charge.currency !== "CAD" && ` ${charge.currency}`}</span>
+                    <span className="shrink-0 text-right font-mono text-sm tabular-nums">{formatCents(charge.amount, charge.currency)}{otherCode(charge.currency)}</span>
                   </label>
                 ))}
               </div>

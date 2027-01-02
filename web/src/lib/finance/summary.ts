@@ -1,4 +1,5 @@
 import { UNCATEGORIZED, SETTLEMENT_KIND, bucketOf, isSpendingKind, type Bucket } from "./categories"
+import { homeCurrency } from "./home"
 
 /** One row of `SELECT month,currency,kind,accepted_category,COUNT(*),SUM(amount_minor) ... GROUP BY ...`. */
 export type GroupRow = {
@@ -63,8 +64,9 @@ export function rankBuckets(summaries: readonly MonthSummary[], currency: string
   return Object.keys(totals).filter((b) => totals[b] !== 0).sort((a, b) => totals[b] - totals[a])
 }
 
-/** The currency with the most months; the overview chart is per currency, never mixed. */
-export function primaryCurrency(summaries: readonly MonthSummary[]): string | undefined {
+/** The household's main currency, or the one with the most months if nothing is in it; the overview chart is per currency, never mixed. */
+export function primaryCurrency(summaries: readonly MonthSummary[], main = homeCurrency()): string | undefined {
+  if (summaries.some((s) => s.currency === main)) return main
   const counts = new Map<string, number>()
   for (const s of summaries) counts.set(s.currency, (counts.get(s.currency) ?? 0) + 1)
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0]

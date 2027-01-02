@@ -6,6 +6,7 @@ from html.parser import HTMLParser
 import re
 from urllib.parse import parse_qs, urlsplit
 
+from finance.household import settings
 from finance.household.zone import default_zone
 from .content import html_text, select_body
 from .receipts import currency, normalize_text, parse_message, total
@@ -360,7 +361,8 @@ def general_receipt(message, text):
     if unit:
         money_unit = "USD" if unit == "US" else "CAD"
     else:
-        money_unit = currency(text) or ("CAD" if domain.endswith(".ca") or CANADIAN.search(text) else None)
+        money_unit = currency(text) or ("CAD" if domain.endswith(".ca") or CANADIAN.search(text) else
+                                       "USD" if settings.value("currency") == "USD" else None)  # shops at home print a bare "$"
     name = parseaddr(message.get("sender", message.get("from", "")))[0]
     # Billing services send for the shop, which the subject then names.
     shop = one(r"^Your receipt from (.+?)(?: #[\d-]+)?$", subject) or one(r"^Payment confirmation: .*\((.+)\)$", subject)

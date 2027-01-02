@@ -8,6 +8,7 @@ read the same twice. When that doesn't help either, the account's owner is asked
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
+from finance.ledger import currencies
 from finance.services import ai
 from . import identify
 from .model import ParseError, quantity, units
@@ -174,7 +175,7 @@ def mistakes(found, owed):
 
 
 def _lines(found):
-    return Counter([(r['date'].strip(), 'CAD', units(_signed(r))) for r in found['rows']] + [(r['date'].strip(), c['symbol'], units(_signed(r, 'quantity'), 8)) for c in found['coins'] for r in c['rows']])
+    return Counter([(r['date'].strip(), 'money', units(_signed(r))) for r in found['rows']] + [(r['date'].strip(), c['symbol'], units(_signed(r, 'quantity'), 8)) for c in found['coins'] for r in c['rows']])
 
 
 def _about_account(plan):
@@ -182,9 +183,9 @@ def _about_account(plan):
     return f'\nThis is {what}.\n'
 
 
-def read_statement(content, plan=None, institution=None, *, notes=(), known=False, ask=None):
+def read_statement(content, plan=None, institution=None, *, notes=(), known=False, currency=None, ask=None):
     """(proposal, what the statement says about its account). `plan` and `institution`: the account it is for, if that is `known`
-    already; otherwise the statement says what kind it is. `notes`: what the owner answered or explained about this file."""
+    already, and `currency` the one it is kept in; otherwise the statement says what kind it is. `notes`: what the owner answered or explained about this file."""
     ask = ask or ai.ask
     text, images = pages(content)
     base = ai.instructions('statement_read') + (_about_account(plan) if known else '') + (ai.fence('STATEMENT', ai.mask(text)) if text else '\nThe statement is in the attached page images.\n')
@@ -197,9 +198,13 @@ def read_statement(content, plan=None, institution=None, *, notes=(), known=Fals
         printed = found['opening'].strip() and found['closing'].strip()
         if not found['readable'] or not found['rows'] and not found['coins'] and not printed:
             raise Unread((found['problem'].strip() or 'The AI could not find transactions in it')[:200].rstrip('.'), question, found['options'])
-        if found['currency'].strip().upper() not in ('', 'CAD'):
-            raise Unread('Only statements in Canadian dollars can be imported')
+        printed_in = found['currency'].strip().upper()
+        if printed_in and printed_in not in currencies.MONEY:
+            raise Unread(f'Amounts in {printed_in[:20]} can’t be kept yet')
+        if currency and printed_in not in ('', currency):
+            raise Unread(f'This statement is in {printed_in}, but the account is in {currency}. Choose the right account')
         about = identify.from_ai(found)
+        unit_name = printed_in or currency or 'money'
         if institution and identify.bank_key(found['bank']) in identify.BANKS and identify.bank_key(institution) in identify.BANKS and not identify.same_bank(found['bank'], institution):
             raise Unread(f'This looks like a statement from {found["bank"][:40]}, but the account is at {institution}. Choose the right account')
         if not known and not about['plan']:
@@ -222,7 +227,7 @@ def read_statement(content, plan=None, institution=None, *, notes=(), known=Fals
             differ = (lines - earlier) + (earlier - lines) if earlier else None
             earlier = lines
             note = '' if not differ else '\nTwo readings of this statement differ in these rows. Look at each one again:\n' + '\n'.join(
-                f'- {day}: {quantity(abs(amount), 2 if unit == "CAD" else 8)} {unit}' for day, unit, amount in list(differ)[:20]) + '\n'
+                f'- {day}: {quantity(abs(amount), 2 if unit == "money" else 8)} {unit_name if unit == "money" else unit}' for day, unit, amount in list(differ)[:20]) + '\n'
             wrong = ['Two readings of it did not agree']
             continue
         note = '\nAn earlier reading of this statement was wrong:\n' + '\n'.join(f'- {w}' for w in wrong) + '\nRead it again carefully. Do not change a correct row to fit.\n'
