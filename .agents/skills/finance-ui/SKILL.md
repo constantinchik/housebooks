@@ -28,6 +28,7 @@ Rules drawn from the owner's corrections. Apply them before showing work, not af
 - Summary cards show the headline value and the figures needed to read it. When accounts explain a figure, show a representative account and count any remaining accounts. Use the same colour marks as the rest of the page, and keep the full breakdown on demand.
 - Cards in one row carry about the same amount: under the value, one or two short lines with the amounts colour-coded, never a table in one card only. Values line up across the row.
 - **What needs action comes first**, with the warning colour and an icon. What only waits comes below it.
+- **A count of what waits is a badge, never `(2)` in the name.** In the sidebar it sits over the item's icon (`badge` on `SidebarNavItem`), so the collapsed rail shows it too.
 - **Group by what the owner acts on** (the day), and use account marks instead of names when space is short.
 - When space runs out, drop whole items from the end. Never clip one: "Dec 28" cut to "Dec 2" is wrong data.
 - **One currency leads.** Others collapse to a row with their total instead of repeating the page.
