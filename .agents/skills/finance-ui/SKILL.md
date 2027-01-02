@@ -64,6 +64,7 @@ Rules drawn from the owner's corrections. Apply them before showing work, not af
 - Focus the dialog itself when it opens so the keyboard stays closed on phones. Let Tab reach the controls. Confirmation prompts focus Cancel.
 
 - Work that takes time or has several items (uploading, processing) gets its own page, never a dialog: every item stays visible with its state, asks its questions in place, and ends as a link to its result.
+- **What was done automatically can be disagreed with where it is shown:** a button asks what is wrong in the person's own words, the AI corrects it, and the result appears in the same place with Undo. Changes to money are shown row by row and wait for Apply (`uploads/correction`).
 - Infer what the data already says, show how it was inferred, and let it be changed. Ask only when unsure, with the likely answers as buttons.
 
 ## Wide screens

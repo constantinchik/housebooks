@@ -66,6 +66,20 @@ export async function tellUpload(id: number, text: string): Promise<UploadResult
   return call("/uploads/tell", { id, text })
 }
 
+/** Says what is wrong with an imported statement, or answers the question about it; the AI corrects it in the background. */
+export async function correctUpload(id: number, text: string): Promise<UploadResult> {
+  return call("/uploads/correct", { id, text })
+}
+
+/** Applies or discards the rows a correction wants to add and remove. */
+export async function decideCorrection(id: number, apply: boolean): Promise<UploadResult> {
+  return call("/uploads/correct-rows", { id, apply })
+}
+
+export async function undoCorrection(_previous: UploadResult, form: FormData): Promise<UploadResult> {
+  return call("/uploads/correct-undo", { id: Number(form.get("id")) })
+}
+
 /** What a merchant was (a category or a type), or null to skip it. Remembering makes it a rule. */
 export async function answerQuestion(id: number, value: string | null, remember: boolean): Promise<UploadResult> {
   return call("/uploads/answer", value === null ? { id, skip: true } : { id, value, remember })

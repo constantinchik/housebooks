@@ -20,7 +20,7 @@ PLACES = ("SAN FRANCISCO", "MONT-ROYAL", "TORONTO", "VANCOUVER", "MONTREAL", "OT
           "INDIANAPOLIS", "EDMONTON", "NORTH YORK", "SCARBOROUGH", "MARKHAM", "RICHMOND HILL",
           "BRAMPTON", "CALGARY", "NEW YORK", "SEATTLE", "LONDON")
 PREFIXES = re.compile(r"^(?:TST-|SQ \*|SP |LS |PAYPAL \*|N2P\*V |MERPAGO\*|OCT\*)\s*")
-KINDS = ("spending", "income", "internal_transfer", "card_settlement", "asset_acquisition", "asset_disposal")
+KINDS = ("spending", "income", "internal_transfer", "card_settlement", "asset_acquisition", "asset_disposal", "not_real")
 
 
 @functools.lru_cache(maxsize=20000)  # the same few thousand texts are looked at again and again

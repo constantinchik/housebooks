@@ -31,7 +31,7 @@ import { EditTransactionForm } from "./override-form"
 export const selectField =
   "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none dark:bg-input/30 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
 
-const KINDS = ["spending", "card_settlement", "internal_transfer", "income", "asset_acquisition", "asset_disposal"] as const
+const KINDS = ["spending", "card_settlement", "internal_transfer", "income", "asset_acquisition", "asset_disposal", "not_real"] as const
 const kindLabel = (kind: string) => (kind === "spending" ? "Spending" : (NOT_SPENDING_LABELS[kind] ?? kind))
 
 type DialogLaunch = { close: () => void; restoreFocus: () => void }

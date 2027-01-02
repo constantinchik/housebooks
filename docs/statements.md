@@ -11,6 +11,14 @@
 
 Without AI the same questions are asked, without guesses.
 
+## Correcting an import
+**Correct** on a recent upload asks what is wrong, in the person's own words (`corrections.py`). The AI gets that with the statement's transactions, and the file again when rows may be wrong.
+
+- **How rows are sorted and named** changes at once, as the person's own decision, also as a rule when they say "always". The page lists every change, with Undo.
+- **Rows that are missing, wrong or there twice** are shown first, and change only when the person applies them. An original row is never deleted: a removed one gets the type "Removed, not real", which counts nowhere. A wrong amount is one row removed and one added.
+- **An unclear remark** is answered with a question in the same place.
+- It can only touch rows of that statement, and rows of the same account, day and amount from another file when they are there twice. It can't move an import to another account, or change balances or coin movements.
+
 ## What an import guarantees
 - The original file is archived under `Sources/` with its SHA-256 and never overwritten. Raw rows, controls and provenance are immutable.
 - A document goes in whole or not at all.

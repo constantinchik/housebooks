@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { byPeriod, byStage, foundLabel, periodText, stageSummary, uploadStage } from "@/lib/finance/upload-state"
+import { byStage, byUpload, foundLabel, periodText, stageSummary, uploadStage } from "@/lib/finance/upload-state"
 
 describe("upload stages", () => {
   it("puts what needs the person first and never hides a failed file", () => {
@@ -27,9 +27,10 @@ describe("upload stages", () => {
     expect(periodText(undefined, "2030-01-14")).toBeNull()
   })
 
-  it("lists finished uploads by the period they cover, latest first", () => {
-    const u = (id: number, start?: string, end?: string, createdAt = "2030-06-01T00:00:00Z") => ({ id, start, end, createdAt })
-    const list = [u(1, "2030-01-01", "2030-01-31"), u(2, "2030-02-05", "2030-03-04"), u(3, "2030-02-01", "2030-02-28"), u(4, "2030-02-10", "2030-02-28"), u(5, undefined, undefined, "2030-02-15T00:00:00Z")]
-    expect(list.sort(byPeriod).map((x) => x.id)).toEqual([2, 4, 3, 5, 1])
+  it("lists finished uploads with the last one added first, and brings back a correction that waits for the person", () => {
+    const u = (id: number, createdAt: string) => ({ id, createdAt })
+    expect([u(1, "2030-02-01T00:00:00Z"), u(2, "2030-03-01T00:00:00Z"), u(3, "2030-03-01T00:00:00Z")].sort(byUpload).map((x) => x.id)).toEqual([3, 2, 1])
+    const fix = (state: "asks" | "proposed" | "done" | "queued", job: "queued" | null = null) => uploadStage({ status: "imported", job, fix: { state, said: ["x"] } }, 0)
+    expect([fix("asks"), fix("proposed"), fix("done"), fix("queued", "queued")]).toEqual(["you", "you", "done", "done"])
   })
 })

@@ -12,6 +12,7 @@ export const EXCLUDED_KINDS = [
   "internal_transfer",
   "asset_acquisition",
   "asset_disposal",
+  "not_real",
 ] as const
 export const SETTLEMENT_KIND = "card_settlement"
 
@@ -21,6 +22,7 @@ export const NOT_SPENDING_LABELS: Record<string, string> = {
   internal_transfer: "Transfers between my accounts",
   asset_acquisition: "Crypto purchases",
   asset_disposal: "Crypto sales",
+  not_real: "Removed, not real",
 }
 
 export const bucketOf = (category: string | null): Bucket => category || UNCATEGORIZED
@@ -44,7 +46,7 @@ export const OTHER_CHOICES: TypeChoice[] = Object.keys(NOT_SPENDING_LABELS).map(
 
 /** One transaction's type, short enough for a chip (the labels above head whole groups). */
 const TYPE_NAMES: Record<string, string> = {
-  card_settlement: "Card payment", income: "Income", internal_transfer: "Own transfer", asset_acquisition: "Crypto purchase", asset_disposal: "Crypto sale",
+  card_settlement: "Card payment", income: "Income", internal_transfer: "Own transfer", asset_acquisition: "Crypto purchase", asset_disposal: "Crypto sale", not_real: "Removed",
 }
 
 const slugOf = (name: string) => name.toLowerCase().replace(/&/g, " ").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")

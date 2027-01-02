@@ -7,7 +7,7 @@ const untouched = { category: false, kind: false }
 describe("type choices", () => {
   it("offers every category and every type that isn't spending, once", () => {
     const labels = [...CATEGORIES.choices, ...OTHER_CHOICES].map(CATEGORIES.typeLabel)
-    expect(labels).toEqual([...CATEGORIES.list.map((c) => c.name), "Card payment", "Income", "Own transfer", "Crypto purchase", "Crypto sale"])
+    expect(labels).toEqual([...CATEGORIES.list.map((c) => c.name), "Card payment", "Income", "Own transfer", "Crypto purchase", "Crypto sale", "Removed"])
     expect(new Set(labels).size).toBe(labels.length)
   })
 

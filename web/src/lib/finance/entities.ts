@@ -86,8 +86,8 @@ async function statementTotals(db: Db, ids: number[]): Promise<Map<number, Recor
     .prepare(
       `WITH ${STATEMENT_TXN}
        SELECT st.source_id, t.currency,
-              SUM(CASE WHEN t.amount_minor > 0 THEN t.amount_minor ELSE 0 END) AS out_minor,
-              SUM(CASE WHEN t.amount_minor < 0 THEN -t.amount_minor ELSE 0 END) AS in_minor
+              SUM(CASE WHEN t.amount_minor > 0 AND t.kind <> 'not_real' THEN t.amount_minor ELSE 0 END) AS out_minor,
+              SUM(CASE WHEN t.amount_minor < 0 AND t.kind <> 'not_real' THEN -t.amount_minor ELSE 0 END) AS in_minor
        FROM statement_txn st JOIN transactions t ON t.id = st.transaction_id
        WHERE st.source_id IN (${ids.map(() => "?").join(",")})
        GROUP BY st.source_id, t.currency`,
@@ -475,7 +475,7 @@ export async function cardBalances(db: Db, accountIds: readonly string[]): Promi
     )
     .all(...accountIds)) as { id: number; account_id: string; period: string; period_start: string | null; period_end: string | null; controls_json: string | null }[]
   const firstRow = db.prepare("SELECT MIN(date) AS d FROM transactions WHERE account_id = ?")
-  const owedBy = db.prepare("SELECT COALESCE(SUM(amount_minor), 0) AS owed FROM transactions WHERE account_id = ? AND date <= ?")
+  const owedBy = db.prepare("SELECT COALESCE(SUM(amount_minor), 0) AS owed FROM transactions WHERE account_id = ? AND date <= ? AND kind <> 'not_real'")
   const result: CardBalance[] = []
   for (const [accountId, statements] of Map.groupBy(rows, (r) => r.account_id)) {
     const first = ((await firstRow.get(accountId)) as { d: string | null }).d

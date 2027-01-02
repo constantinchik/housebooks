@@ -4,7 +4,7 @@ import { Tip } from "@/components/finance/tip"
 import { useEffect, useState, useTransition } from "react"
 import Link from "next/link"
 import { ChevronRight, CircleAlert, CircleCheck, FileText, LoaderCircle, X } from "lucide-react"
-import { dismissUpload, importUpload, readUploadAgain, skipAi, uploadRows } from "@/app/statements/upload-actions"
+import { dismissUpload, importUpload, readUploadAgain, skipAi, tellUpload, uploadRows } from "@/app/statements/upload-actions"
 import { ConfirmAction } from "@/components/finance/confirm-action"
 import { AccountMark, periodLabel } from "@/components/finance/entity"
 import { Badge } from "@/components/ui/badge"
@@ -19,6 +19,7 @@ import { AccountChoice, ChangeAccount, type UploadAccount } from "./account-choi
 import { ColumnsDialog } from "./columns-dialog"
 import { QuestionList } from "./questions"
 import { TellForm } from "./tell-form"
+import { CorrectButton, Correction } from "./correction"
 import { currentStep, UploadSteps } from "./upload-steps"
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
@@ -70,7 +71,7 @@ export function UploadCard({ upload, stage, questions, accounts, admin }: { uplo
           {status && stage !== "working" ? <p className="mt-1 flex items-center gap-1.5 wrap-anywhere text-sm">{imported ? <CircleCheck className="size-4 shrink-0 text-success" aria-hidden /> : null}{status}</p> : null}
         </div>
         {importButton("shrink-0 max-sm:hidden")}
-        {imported ? <span className="shrink-0"><StatementLinks upload={upload} /></span> : (
+        {imported ? <span className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1"><StatementLinks upload={upload} /><CorrectButton upload={upload} title={title} /></span> : (
           <ConfirmAction action={dismissUpload} fields={{ id: String(upload.id) }} title={`Dismiss ${upload.filename}?`} confirm="Dismiss" trigger={<Tip label="Dismiss"><Button type="button" size="icon-sm" variant="ghost" className="shrink-0 text-muted-foreground"><X aria-hidden /><span className="sr-only">Dismiss {upload.filename}</span></Button></Tip>}>Nothing is added to your finances. You can bring it back under Dismissed.</ConfirmAction>
         )}
       </div>
@@ -97,7 +98,7 @@ export function UploadCard({ upload, stage, questions, accounts, admin }: { uplo
         <div className="grid gap-2">
           <p className="flex items-start gap-2 text-sm"><CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden /><span className="min-w-0 wrap-anywhere"><span className="font-medium">{upload.reason ?? "It can’t be read"}.</span>{" "}
             <span className="text-muted-foreground">{upload.status === "unreadable" && upload.media === "pdf" && upload.ai_can && !upload.aiOn ? (admin ? "Turn on AI statement parsing under Admin → People, or use your bank’s CSV download." : "Ask the admin to turn on AI statement parsing for you, or use your bank’s CSV download.") : /damaged/.test(upload.reason ?? "") ? "Download it again from your bank and upload that copy." : null}</span></span></p>
-          {upload.ask && upload.aiOn ? <TellForm key={upload.ask.question} id={upload.id} ask={upload.ask} /> : null}
+          {upload.ask && upload.aiOn ? <TellForm key={upload.ask.question} id={upload.id} ask={upload.ask} action={tellUpload} /> : null}
           {!upload.accountId && /Choose the account/.test(upload.reason ?? "") ? <AccountChoice upload={upload} accounts={accounts} /> : null}
         </div>
       ) : null}
@@ -107,6 +108,8 @@ export function UploadCard({ upload, stage, questions, accounts, admin }: { uplo
         {upload.with_upload ? <p className="text-xs text-muted-foreground">Imports together with the matching Shakepay statement.</p> : null}
         {upload.lookalikes ? <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={skip} onCheckedChange={(v) => setSkip(v === true)} /><span>Skip {plural(upload.lookalikes, "row")} with the same date and amount as a transaction you already have</span></label> : null}
       </> : null}
+
+      {imported ? <Correction upload={upload} /> : null}
 
       {questions.length ? <section aria-label="Questions"><p className="mb-2 text-sm font-medium">{plural(questions.length, "question")} for you{imported ? "" : <span className="font-normal text-muted-foreground"> · now or after importing</span>}</p><QuestionList questions={questions} /></section> : null}
 
