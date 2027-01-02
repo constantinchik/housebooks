@@ -10,14 +10,14 @@ import { spendingOn } from "@/lib/finance/categories"
 import { formatCents } from "@/lib/finance/money"
 import { colorOf, monthLabel } from "@/lib/finance/view"
 
-export function RegularMerchants({ rows: all, months, currency, visible = 8 }: { rows: Regular[]; months: string[]; currency: string; visible?: number }) {
+export function RegularMerchants({ rows: all, months, currency, currencies, visible = 8 }: { rows: Regular[]; months: string[]; currency: string; /** What the amounts were in before they were converted. */ currencies: string[]; visible?: number }) {
   if (!all.length) return <p className="py-6 text-center text-sm text-muted-foreground">No merchant repeats across those months.</p>
   return (
     <>
       <ShowMore visible={visible} noun="more" className="divide-y divide-border" as="ul">
         {all.map((row) => (
           <li key={row.key}>
-            <Link href={merchantTransactionsHref(row.key, currency, months)} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-md px-2 py-2.5 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
+            <Link href={merchantTransactionsHref(row.key, currencies, months)} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-md px-2 py-2.5 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
               <BrandMark name={row.label} type={spendingOn(row.bucket)} className="size-8" />
               <div className="min-w-0">
                 <div className="wrap-anywhere text-sm font-medium">{row.label}</div>

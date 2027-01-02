@@ -4,6 +4,7 @@ import { loadCategories } from "@/lib/finance/category-list"
 import { refresh } from "next/cache"
 import { parseAmount } from "@/lib/finance/amount"
 import { financeApi } from "@/lib/finance/finance-api"
+import { homeCurrency } from "@/lib/finance/home"
 import { withLedger } from "@/lib/finance/ledger"
 import type { Rule } from "@/lib/finance/rules"
 import { assertCanEdit } from "@/lib/finance/scope"
@@ -48,7 +49,7 @@ async function calls(steps: [string, Record<string, unknown>][]): Promise<Action
   return { ok: true }
 }
 
-/** Your account: name, time zone, employer and equity plan names (labels used on Net Worth). */
+/** Your account: name, the currency to see totals in, time zone, employer and equity plan names (labels used on Net Worth). */
 export async function saveProfile(_previous: ActionResult, form: FormData): Promise<ActionResult> {
   const auth = await person(form)
   if ("error" in auth) return auth
@@ -57,7 +58,7 @@ export async function saveProfile(_previous: ActionResult, form: FormData): Prom
   return calls([
     ["/wealth/person", { person_id: auth.id, display_name: name, actor: auth.actor }],
     ["/wealth/settings", { person_id: auth.id, actor: auth.actor, settings: {
-      timezone: text(form, "timezone"), employer_name: text(form, "employer_name"), equity_plan_name: text(form, "equity_plan_name"),
+      timezone: text(form, "timezone"), currency: text(form, "currency"), employer_name: text(form, "employer_name"), equity_plan_name: text(form, "equity_plan_name"),
     } }],
   ])
 }
@@ -73,7 +74,7 @@ export async function saveNetWorthConfig(_previous: ActionResult, form: FormData
   if (target) {
     const value = cents(target)
     if (value === undefined) return { error: "Check the emergency cash target (a number, like 10000)." }
-    steps.push(["/wealth/manual", { person_id: auth.id, key: "emergency_target", value: { amount_minor: value }, as_of: asOf, actor: auth.actor }])
+    steps.push(["/wealth/manual", { person_id: auth.id, key: "emergency_target", value: { amount_minor: value, currency: homeCurrency() }, as_of: asOf, actor: auth.actor }])
   }
   const share = text(form, "equity_target")
   const shareNumber = Number(share)

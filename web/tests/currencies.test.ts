@@ -2,17 +2,21 @@ import { execFileSync } from "node:child_process"
 import { mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { parseAmount } from "@/lib/finance/amount"
 import { currencyOfZone, MONEY } from "@/lib/finance/currencies"
-import { currencyOptions, homeFrom, otherCode, planChoices, setHome, spelled } from "@/lib/finance/home"
-import { closeLedgerPools } from "@/lib/finance/ledger"
+import { currencyOptions, home, homeFrom, otherCode, planChoices, setHome, spelled } from "@/lib/finance/home"
+import { allSpendingTransactions, closeLedgerPools, monthlySummaries, withLedger } from "@/lib/finance/ledger"
+import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external"
 import { readNetWorth, readRates } from "@/lib/finance/networth"
 import { bucketTotals, compactMoney, money } from "@/lib/finance/networth-values"
 import { scopeFor } from "@/lib/finance/scope"
 import { guidePending } from "@/lib/finance/setup"
 import { primaryCurrency, type MonthSummary } from "@/lib/finance/summary"
 import { fixtureLedger, open, PYTHON, REPO, type Opened } from "./pg"
+
+// Next puts this in place before it starts.
+vi.hoisted(async () => Object.assign(globalThis, { AsyncLocalStorage: (await import("node:async_hooks")).AsyncLocalStorage }))
 
 const euro = () => setHome(homeFrom(new Map([["currency", "EUR"], ["currencies", "USD,EUR"]])))
 afterEach(() => setHome(undefined))
@@ -57,10 +61,11 @@ describe("the household's main currency", () => {
 })
 
 describe("net worth in another main currency", () => {
-  let dir: string, opened: Opened
+  let dir: string, url: string, opened: Opened
   beforeAll(async () => {
     dir = realpathSync(mkdtempSync(path.join(tmpdir(), "currencies-")))
-    opened = await open(fixtureLedger("make_currency_ledger.py", path.join(dir, "ledger")))
+    url = fixtureLedger("make_currency_ledger.py", path.join(dir, "ledger"))
+    opened = await open(url)
   })
   afterAll(async () => {
     await opened?.close()
@@ -82,6 +87,30 @@ describe("net worth in another main currency", () => {
     expect(bucketTotals(model.holdings, model.quotes, 100000)).toMatchObject({ cash: 240000, registered: 70000 })
     expect(model.history.at(-1)).toMatchObject({ month: "2030-02", cashMinor: 100000 + 120000 }) // at that month's 0.60
     expect(await readRates(opened.db)).toEqual({ CAD: 0.7 })
+  })
+
+  it("adds up spending in one currency, each row at the rate of its day, and never guesses an older one", async () => {
+    euro()
+    const rows = await allSpendingTransactions(opened.db)
+    expect(rows.filter((r) => r.original).map((r) => [r.amount, r.currency, r.original])).toEqual(Array(2).fill([601, "EUR", { amount: 1001, currency: "CAD" }]))
+    expect(rows.filter((r) => !r.original).map((r) => [r.date, r.currency, r.amount])).toEqual([["2030-01-05", "CAD", 700], ["2030-02-03", "EUR", 1000], ["2030-02-04", "PLN", 500]])
+    const totals = (await monthlySummaries(opened.db)).map((s) => [s.month, s.currency, s.total, s.rowCount])
+    expect(totals).toEqual([["2030-02", "EUR", 1000 + 2 * 601, 3], ["2030-02", "PLN", 500, 1], ["2030-01", "CAD", 700, 1]])
+  })
+
+  it("is each person's own, also while others are answered at the same time", async () => {
+    await opened.client.query("INSERT INTO person_settings VALUES('P0002','currency','USD','x')")
+    const ask = (subject: string) => workAsyncStorage.run({} as never, async () => {
+      const seen = []
+      for (let i = 0; i < 5; i++) {
+        await withLedger(async (db) => { await db.prepare("SELECT pg_sleep(0.01)").get(); seen.push(home().currency) }, url, { subject })
+        seen.push(home().currency)
+      }
+      return [...new Set(seen)]
+    })
+    expect(await Promise.all([ask("sub-alex"), ask("sub-sam"), ask("sub-alex"), ask("sub-sam")])).toEqual([["EUR"], ["USD"], ["EUR"], ["USD"]])
+    const sam = homeFrom(new Map([["currency", "CAD"], ["currencies", "GBP"]]), "USD")
+    expect(sam).toEqual({ currency: "USD", others: ["CAD", "GBP"], canadian: true }) // the household's accounts stay what they are
   })
 
   it("is the guide's business only until the person finished it", async () => {

@@ -128,7 +128,7 @@ describe("read-only and fail-closed access", () => {
     try {
       await old.exec("CREATE TABLE schema_migrations(version BIGINT, applied_at TEXT); INSERT INTO schema_migrations VALUES(1, 'x')")
       await expect(withLedger(async () => 1, old.url)).rejects.toThrow(/schema 1/)
-      await old.exec("INSERT INTO schema_migrations VALUES(37, 'x')")
+      await old.exec("INSERT INTO schema_migrations VALUES(38, 'x')")
       await expect(withLedger(async () => 1, old.url)).rejects.toThrow(/monthly_transactions/)
     } finally {
       await closeLedgerPools()

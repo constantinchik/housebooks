@@ -156,7 +156,7 @@ describe("rules (schema 16)", () => {
 describe("per-person settings", () => {
   it("labels and targets come from the person's settings, with defaults for others", async () => {
     const m = (await readNetWorth(db, (await scopeFor(db, { subject: "sub-alex" })), "2030-03-10"))
-    expect(m.settings).toEqual({ timezone: "America/Vancouver", employerName: "Example Co", equityPlanName: null, equityTargetBp: 3000 })
+    expect(m.settings).toEqual({ timezone: "America/Vancouver", currency: null, employerName: "Example Co", equityPlanName: null, equityTargetBp: 3000 })
     expect(m.employer).toBe("Example Co")
     expect(m.holdings.find((h) => h.accountId === "tfsa")!.name).toBe("Synthetic ETF")
     const sam = (await readNetWorth(db, (await scopeFor(db, { subject: "sub-sam" })), "2030-03-10"))

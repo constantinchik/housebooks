@@ -1,11 +1,12 @@
 import { currencyName } from "./currencies"
 
 /**
- * What the admin chose about money for everyone (Admin → Household). Like the time zone it is one value per install, so code
- * anywhere can ask for it: on the server withLedger refreshes it on every read, in the browser HouseholdMoney sets it.
+ * The money a person sees totals in, and what the admin chose for the household (Admin → Household). Code anywhere can ask for it.
+ * People can choose differently, so on the server it belongs to the request: withLedger sets it on every read. In the browser
+ * HouseholdMoney sets it, once for the person looking.
  */
 export type Home = {
-  /** What totals are counted in. */
+  /** What totals are shown in: the person's own choice, else the household's main currency. */
   currency: string
   /** Other currencies offered first when an account or a value is added. */
   others: string[]
@@ -13,21 +14,24 @@ export type Home = {
   canadian: boolean
 }
 
-const shared = globalThis as unknown as { financeHome?: Home }
+const shared = globalThis as unknown as { financeHome?: Home; /** The request being answered (set in ledger.ts, on the server only). */ financeRequest?: () => object | undefined; financeHomes?: WeakMap<object, Home> }
 
 /** Mirrors finance/household/settings.py `value`. */
-export function homeFrom(settings: ReadonlyMap<string, string>): Home {
-  const currency = settings.get("currency") ?? "CAD"
+export function homeFrom(settings: ReadonlyMap<string, string>, own?: string): Home {
+  const main = settings.get("currency") ?? "CAD", currency = own ?? main
   const canadian = settings.get("canadian_accounts")
-  return { currency, others: (settings.get("currencies") ?? "").split(",").filter((c) => c && c !== currency), canadian: canadian ? canadian === "on" : currency === "CAD" }
+  return { currency, others: [main, ...(settings.get("currencies") ?? "").split(",")].filter((c) => c && c !== currency), canadian: canadian ? canadian === "on" : main === "CAD" }
 }
 
 export function setHome(home: Home | undefined): void {
-  shared.financeHome = home
+  const request = shared.financeRequest?.()
+  if (request && home) (shared.financeHomes ??= new WeakMap()).set(request, home)
+  else shared.financeHome = home
 }
 
 export function home(): Home {
-  return shared.financeHome ?? homeFrom(new Map())
+  const request = shared.financeRequest?.()
+  return (request ? shared.financeHomes?.get(request) : shared.financeHome) ?? homeFrom(new Map())
 }
 
 export const homeCurrency = () => home().currency

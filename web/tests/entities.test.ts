@@ -207,7 +207,7 @@ describe("transactions", () => {
       await client.query("INSERT INTO merchant_auto_names VALUES ('P0001', $1, 'Quiet Corner', 'ai', 1, 'x', '2030-01-01')", [merchantKey("SYNTHETIC   MERCHANT 0")])
       const { top, found } = await withLedger(async (db) => {
         const top = byMerchant((await allSpendingTransactions(db)).filter((r) => r.currency === "CAD")).find((m) => m.label === "Quiet Corner")!
-        const search = Object.fromEntries(new URLSearchParams(merchantTransactionsHref(top.key, "CAD", []).split("?")[1]))
+        const search = Object.fromEntries(new URLSearchParams(merchantTransactionsHref(top.key, ["CAD"], []).split("?")[1]))
         return { top, found: await queryTransactions(db, parseTransactionFilter(search)) }
       }, ledger)
       expect(top.count).toBeGreaterThan(0)

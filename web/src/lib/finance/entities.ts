@@ -686,6 +686,8 @@ export type EntityTransaction = {
   renamed?: Renamed
   amount: number
   currency: string
+  /** On the Spending pages: the amount in its own currency, when `amount` was converted. */
+  original?: { amount: number; currency: string }
   kind: string
   category: string | null
   bucket: Bucket

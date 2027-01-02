@@ -94,7 +94,8 @@ function Row({ row, presentation, groups, date, showAccount, hideGroup, selectab
       <div className={cn(amountColumn, "order-last @min-[32rem]:order-none")}>
         <span className={cn(row.amount < 0 && "text-success")}>
           {formatCents(row.amount, row.currency)}
-          {row.currency !== homeCurrency() ? <span className="block text-[10px] font-normal text-muted-foreground">{row.currency}</span> : null}
+          {row.original ? <span className="block text-[10px] font-normal text-muted-foreground">{formatCents(row.original.amount, row.original.currency)} {row.original.currency}</span>
+            : row.currency !== homeCurrency() ? <span className="block text-[10px] font-normal text-muted-foreground">{row.currency}</span> : null}
         </span>
       </div>
       {/* No box of its own on phones: its parts are cells of the row. */}

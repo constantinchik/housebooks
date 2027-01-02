@@ -51,7 +51,7 @@ ROUTES = {
     '/wealth/holding-set': 'Create (no id) or change a manually entered holding: {"person_id","id?","name","issuer?","held_at?","currency?":"EUR","liquid?":bool,"vested_minor","unvested_gross_minor","tax_rate_bp","as_of","next_event?"}',
     '/wealth/holding-archive': 'Archive (or with "archived":false restore) a holding: {"person_id","id"}',
     '/wealth/person': 'Rename a person: {"person_id","display_name"}',
-    '/wealth/settings': 'Per-person settings: {"person_id","settings":{"timezone?","employer_name?","equity_plan_name?","equity_target_bp?"}} ("" clears)',
+    '/wealth/settings': 'Per-person settings: {"person_id","settings":{"timezone?","employer_name?","equity_plan_name?","equity_target_bp?","currency?":"EUR"}} ("" clears)',
     '/wealth/holding-name': 'What an account holds: {"person_id","account_id","name"}',
     '/wealth/flow-add': 'Contribution/withdrawal: {"person_id","account_id","date","amount_minor","kind?","payer?","from_account_id?","tax_year?","note?"}',
     '/wealth/flow-remove': '{"person_id","id"}',

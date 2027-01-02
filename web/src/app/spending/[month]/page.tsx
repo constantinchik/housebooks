@@ -40,7 +40,7 @@ import {
   paceSeries,
   type Baseline,
 } from "@/lib/finance/insights"
-import { LedgerError, allSpendingTransactions, ledgerCoverage, monthlySummaries, withLedger, type LedgerTransaction } from "@/lib/finance/ledger"
+import { LedgerError, inView, allSpendingTransactions, ledgerCoverage, monthlySummaries, withLedger, type LedgerTransaction } from "@/lib/finance/ledger"
 import { formatCents } from "@/lib/finance/money"
 import { isMonth, primaryCurrency, type MonthSummary } from "@/lib/finance/summary"
 import { colorOf, dayLabel, monthLabel, neighbours, seriesFor, type Series, spendingHref } from "@/lib/finance/view"
@@ -55,7 +55,7 @@ export default async function MonthPage({ params }: { params: Promise<{ month: s
     data = (await withLedger(async (db) => ({
       summaries: (await monthlySummaries(db)),
       spending: (await allSpendingTransactions(db)),
-      month: (await queryTransactions(db, { months: [month] }, { pageSize: 10000 })).rows,
+      month: (await queryTransactions(db, { months: [month] }, { pageSize: 10000 })).rows.map(await inView(db)),
       groups: (await groupOptions(db)),
       coverage: (await ledgerCoverage(db)),
     })))

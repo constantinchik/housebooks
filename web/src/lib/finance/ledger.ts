@@ -1,4 +1,5 @@
 import "server-only"
+import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external"
 import type { PoolClient } from "pg"
 import { UNCATEGORIZED, bucketOf, isSpendingKind, type Bucket } from "./categories"
 import { displayName, merchantNames } from "./names"
@@ -6,11 +7,14 @@ import { merchantKey } from "./merchants"
 import { currentView } from "./person-view"
 import { closeLedgerPools, databaseUrl, LedgerError, pool } from "./pool"
 import { currentViewer } from "./session"
-import { homeFrom, setHome } from "./home"
+import { homeCurrency, homeFrom, setHome } from "./home"
 import { setHouseholdZone } from "./zone"
 import { summarize, type GroupRow, type MonthSummary } from "./summary"
 
-export const SCHEMA_VERSION = 37
+// The same object for everything one request does, in server components, in the HTML of client ones and in actions.
+;(globalThis as unknown as { financeRequest?: () => object | undefined }).financeRequest = () => workAsyncStorage.getStore()
+
+export const SCHEMA_VERSION = 38
 
 export { LedgerError, closeLedgerPools, databaseUrl }
 
@@ -98,7 +102,8 @@ export async function withLedger<T>(read: (db: Db) => Promise<T>, url?: string, 
       if (who) {
         const chosen = new Map((await db.prepare("SELECT key, value FROM household_settings").all()).map((r) => [String(r.key), String(r.value)]))
         setHouseholdZone(chosen.get("timezone"))
-        setHome(homeFrom(chosen))
+        const own = await db.prepare("SELECT value FROM person_settings WHERE person_id = finance_viewer() AND key = 'currency'").get()
+        setHome(homeFrom(chosen, own ? String(own.value) : undefined))
       }
       return await read(db)
     } finally {
@@ -109,13 +114,51 @@ export async function withLedger<T>(read: (db: Db) => Promise<T>, url?: string, 
   }
 }
 
+/** Turns an amount into the currency totals are shown in, at the rate of its day. */
+type InView = <T extends { amount: number; currency: string; date: string }>(row: T) => T & { original?: Original }
+/** What a converted amount was in its own currency. */
+export type Original = { amount: number; currency: string }
+
+/**
+ * Converts rows by the last close on or before each one's day. Without a rate that old a row stays as it is, in its own currency:
+ * those keep their own totals. Rounded row by row, so a total is always the sum of its rows.
+ */
+export async function inView(db: Db): Promise<InView> {
+  const home = homeCurrency(), end = `-${home}`
+  const closes = new Map<string, { dates: string[]; micros: number[] }>()
+  const rows = (await db.prepare(
+    `SELECT symbol, date, close_micros FROM prices WHERE right(symbol, 4) = ? AND left(symbol, 3) IN (SELECT DISTINCT currency FROM transactions) ORDER BY symbol, date`,
+  ).all(end)) as { symbol: string; date: string; close_micros: number }[]
+  for (const r of rows) {
+    const currency = r.symbol.slice(0, 3), known = closes.get(currency) ?? { dates: [], micros: [] }
+    known.dates.push(r.date)
+    known.micros.push(Number(r.close_micros))
+    closes.set(currency, known)
+  }
+  return (row) => {
+    const known = row.currency === home ? undefined : closes.get(row.currency)
+    if (!known || known.dates[0] > row.date) return row
+    let low = 0, high = known.dates.length - 1
+    while (low < high) {
+      const middle = (low + high + 1) >> 1
+      if (known.dates[middle] <= row.date) low = middle
+      else high = middle - 1
+    }
+    return { ...row, amount: Math.round(row.amount * (known.micros[low] / 1e6)), currency: home, original: { amount: row.amount, currency: row.currency } }
+  }
+}
+
 export async function monthlySummaries(db: Db): Promise<MonthSummary[]> {
-  const rows = (await db
+  const home = homeCurrency(), view = await inView(db)
+  const own = (await db
     .prepare(
       `SELECT month, currency, kind, accepted_category, COUNT(*) AS n, SUM(amount_minor) AS total
-       FROM monthly_transactions GROUP BY month, currency, kind, accepted_category`,
+       FROM monthly_transactions WHERE currency = ? GROUP BY month, currency, kind, accepted_category`,
     )
-    .all()) as GroupRow[]
+    .all(home)) as GroupRow[]
+  const others = (await db.prepare("SELECT date, currency, kind, accepted_category, amount_minor AS amount FROM transactions WHERE currency <> ?").all(home)) as
+    { date: string; currency: string; kind: string; accepted_category: string | null; amount: number }[]
+  const rows = [...own, ...others.map(view).map((r): GroupRow => ({ month: r.date.slice(0, 7), currency: r.currency, kind: r.kind, accepted_category: r.accepted_category, n: 1, total: r.amount }))]
   const buckets = (await db.prepare("SELECT id FROM categories WHERE removed_at IS NULL ORDER BY position, id").all()).map((r) => String(r.id))
   return summarize(rows, [...buckets, UNCATEGORIZED])
 }
@@ -135,6 +178,8 @@ export type LedgerTransaction = {
   merchant: string
   /** The merchant's name, if it has one: the same business under several statement texts shares it. */
   merchantName?: string
+  /** Set when the amount was converted to the currency totals are shown in. */
+  original?: Original
 }
 
 async function monthRows(db: Db, month?: string): Promise<LedgerTransaction[]> {
@@ -161,7 +206,8 @@ async function monthRows(db: Db, month?: string): Promise<LedgerTransaction[]> {
     own_name: string | null
   }[]
   const merchants = (await merchantNames(db))
-  return rows.map((row) => ({
+  const view = await inView(db)
+  return rows.map((row) => view({
     merchantName: merchants.get(merchantKey(row.description))?.name,
     id: row.id,
     date: row.date,

@@ -50,7 +50,7 @@ export type Action = { id: string; personId: string; dueDate: string | null; due
 export type AccountOption = { id: string; name: string; plan: string; holdingName: string | null }
 
 /** Per-person labels and preferences (schema 7); nothing personal is hard-coded. */
-export type PersonSettings = { timezone: string | null; employerName: string | null; equityPlanName: string | null; equityTargetBp: number }
+export type PersonSettings = { timezone: string | null; /** What they see totals in; null for the household's main currency. */ currency: string | null; employerName: string | null; equityPlanName: string | null; equityTargetBp: number }
 export const DEFAULT_EQUITY_TARGET_BP = 2500
 
 export type NetWorthModel = {
@@ -443,6 +443,7 @@ export async function readSettings(db: Db, scope: Scope): Promise<PersonSettings
   const target = Number(map.get("equity_target_bp"))
   return {
     timezone: map.get("timezone") ?? null,
+    currency: map.get("currency") ?? null,
     employerName: map.get("employer_name") ?? null,
     equityPlanName: map.get("equity_plan_name") ?? null,
     equityTargetBp: Number.isInteger(target) && target >= 0 && target <= 10000 ? target : DEFAULT_EQUITY_TARGET_BP,

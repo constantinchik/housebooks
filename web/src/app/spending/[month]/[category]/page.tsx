@@ -22,7 +22,7 @@ import { groupOptions } from "@/lib/finance/groups"
 import { isSpendingKind, type Bucket, type Categories } from "@/lib/finance/categories"
 import { loadCategories } from "@/lib/finance/category-list"
 import { baseline, baselineLabel, bucketHistory, byMerchant, fullMonths, monthQuality } from "@/lib/finance/insights"
-import { LedgerError, allSpendingTransactions, ledgerCoverage, monthlySummaries, withLedger, type LedgerTransaction } from "@/lib/finance/ledger"
+import { LedgerError, inView, allSpendingTransactions, ledgerCoverage, monthlySummaries, withLedger, type LedgerTransaction } from "@/lib/finance/ledger"
 import { formatCents } from "@/lib/finance/money"
 import { isMonth, primaryCurrency, type MonthSummary } from "@/lib/finance/summary"
 import { colorOf, monthLabel, neighbours, spendingHref } from "@/lib/finance/view"
@@ -37,7 +37,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ month
   try {
     categories = await loadCategories()
     const bucket = categories.fromSlug(category)
-    data = !bucket ? undefined : (await withLedger(async (db) => ({ summaries: (await monthlySummaries(db)), spending: (await allSpendingTransactions(db)).filter((r) => r.bucket === bucket), list: (await queryTransactions(db, { months: [month] }, { pageSize: 10000 })).rows.filter((r) => isSpendingKind(r.kind) && r.bucket === bucket), groups: (await groupOptions(db)), coverage: (await ledgerCoverage(db)) })))
+    data = !bucket ? undefined : (await withLedger(async (db) => ({ summaries: (await monthlySummaries(db)), spending: (await allSpendingTransactions(db)).filter((r) => r.bucket === bucket), list: (await queryTransactions(db, { months: [month] }, { pageSize: 10000 })).rows.filter((r) => isSpendingKind(r.kind) && r.bucket === bucket).map(await inView(db)), groups: (await groupOptions(db)), coverage: (await ledgerCoverage(db)) })))
   } catch (error) {
     if (error instanceof LedgerError) return <LedgerProblem message={error.message} />
     throw error

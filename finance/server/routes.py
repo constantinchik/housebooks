@@ -422,7 +422,10 @@ def _wealth(db, route, body):
         wealth.set_person(db, person, display_name=body.get('display_name'), actor=actor)
         return {'person_id': person}
     if route == '/wealth/settings':
-        return {'changed': wealth.set_settings(db, person, body.get('settings'), actor=actor)}
+        changed = wealth.set_settings(db, person, body.get('settings'), actor=actor)
+        if 'currency' in changed:
+            quotes.wake.set()  # a currency nobody looked in before needs its rates
+        return {'changed': changed}
     if route == '/wealth/holding-name':
         wealth.set_holding_name(db, person, body.get('account_id'), body.get('name'), actor=actor)
         return {'account_id': body.get('account_id')}

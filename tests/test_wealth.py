@@ -122,7 +122,7 @@ class LedgerTests(unittest.TestCase):
 
     def test_new_accounts_belong_to_p0001(self):
         c = self.db.connection
-        self.assertEqual(self.db.schema_version(), 37)
+        self.assertEqual(self.db.schema_version(), 38)
         self.assertEqual(tuple(c.execute("SELECT person_id, share_bp FROM account_owners WHERE account_id='bank-cad'").fetchone()), ('P0001', 10000))
         self.db.add_account('later-cad', 'SyntheticBank', 'later-cad', 'Added after schema 5')
         self.assertEqual(c.execute("SELECT person_id FROM account_owners WHERE account_id='later-cad'").fetchone()[0], 'P0001')

@@ -229,7 +229,7 @@ def set_manual(db, person_id, key, value, as_of, *, actor='web'):
             clean['next_tender'] = next_tender
     with db.atomic():
         _person(db, person_id)
-        clean['currency'] = currencies.household(db.connection)
+        clean['currency'] = _money(value['currency']) if value.get('currency') else currencies.household(db.connection)
         db.connection.execute('INSERT INTO manual_values(person_id,key,value_json,as_of,updated_at) VALUES(?,?,?,?,?) '
                               'ON CONFLICT(person_id,key) DO UPDATE SET value_json=excluded.value_json, as_of=excluded.as_of, updated_at=excluded.updated_at',
                               (person_id, key, canonical(clean), _date(as_of, 'As of'), _now()))
@@ -330,6 +330,7 @@ SETTINGS = {
     'equity_plan_name': lambda v: _text(v, 'Equity plan name', 60, False),
     'equity_target_bp': lambda v: str(_minor(v, 'Equity target')) if isinstance(v, int) and v <= 10000 else (_ for _ in ()).throw(WealthError('Equity target is a percentage up to 100')),
     'setup_guide': lambda v: 'done',
+    'currency': lambda v: _money(v),
 }
 
 
