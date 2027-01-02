@@ -1,6 +1,8 @@
 "use server"
 
 import { refresh } from "next/cache"
+import { parseAmount } from "@/lib/finance/amount"
+import { isCoin } from "@/lib/finance/currencies"
 import { financeApi } from "@/lib/finance/finance-api"
 import { withLedger } from "@/lib/finance/ledger"
 import { assertCanEdit } from "@/lib/finance/scope"
@@ -16,13 +18,10 @@ function text(form: FormData, name: string): string {
   return typeof value === "string" ? value.trim() : ""
 }
 
-/** "1,234.56" → 123456 cents; undefined if not a plain positive amount. */
+/** An amount above zero. */
 function cents(value: string): number | undefined {
-  const clean = value.replace(/[$,\s]/g, "")
-  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return undefined
-  const [whole, fraction = ""] = clean.split(".")
-  const result = Number(whole) * 100 + Number(fraction.padEnd(2, "0"))
-  return result > 0 && Number.isSafeInteger(result) ? result : undefined
+  const amount = parseAmount(value)
+  return amount !== undefined && amount > 0 ? amount : undefined
 }
 
 /** The account's owner, if the viewer may edit them. */
@@ -47,7 +46,7 @@ export async function saveCreditLimit(_previous: ActionResult, form: FormData): 
   const remove = text(form, "remove") === "1"
   if (!DATE.test(effectiveFrom)) return { error: "Pick the date the limit took effect." }
   const limit = remove ? undefined : cents(text(form, "limit"))
-  if (!remove && limit === undefined) return { error: "Enter the limit in dollars, like 2500 or 2,500.00." }
+  if (!remove && limit === undefined) return { error: "Enter the limit as a number, like 2500 or 2,500.00." }
   const person = await owner(accountId, viewer)
   if ("error" in person) return person
   const result = await financeApi("/wealth/credit-limit", {
@@ -57,16 +56,6 @@ export async function saveCreditLimit(_previous: ActionResult, form: FormData): 
   if (!result.ok) return { error: result.error }
   refresh()
   return { ok: true }
-}
-
-/** "−1,234.56" → −123456 cents; zero and overdrawn balances are allowed. */
-function signedCents(value: string): number | undefined {
-  const clean = value.replace(/[$,\s]/g, "").replace("−", "-")
-  if (!/^-?\d+(\.\d{1,2})?$/.test(clean)) return undefined
-  const negative = clean.startsWith("-")
-  const [whole, fraction = ""] = clean.replace("-", "").split(".")
-  const result = Number(whole) * 100 + Number(fraction.padEnd(2, "0"))
-  return Number.isSafeInteger(result) ? (negative ? -result : result) : undefined
 }
 
 /** "0.25" coins → units of 1e-8. */
@@ -80,12 +69,12 @@ export async function saveBalance(_previous: ActionResult, form: FormData): Prom
   const viewer = await currentViewer()
   const accountId = text(form, "account_id")
   const asOf = text(form, "as_of")
-  const currency = text(form, "currency") || "CAD"
+  const currency = text(form, "currency")
   if (!DATE.test(asOf)) return { error: "Pick the date of this balance." }
-  if (!["CAD", "USD", "BTC", "ETH"].includes(currency)) return { error: "Unknown currency." }
-  const coin = currency === "BTC" || currency === "ETH"
-  const amount = coin ? coinUnits(text(form, "amount")) : signedCents(text(form, "amount"))
-  if (amount === undefined) return { error: coin ? "Enter the number of coins, like 0.25." : "Enter the balance in dollars, like 250 or 1,250.00." }
+  if (!/^[A-Z]{3}$/.test(currency)) return { error: "Unknown currency." }
+  const coin = isCoin(currency)
+  const amount = coin ? coinUnits(text(form, "amount")) : parseAmount(text(form, "amount"))
+  if (amount === undefined) return { error: coin ? "Enter the number of coins, like 0.25." : "Enter the balance as a number, like 250 or 1,250.00." }
   const person = await owner(accountId, viewer)
   if ("error" in person) return person
   const result = await financeApi("/wealth/balance", {
@@ -154,7 +143,7 @@ export async function createAccount(_previous: ActionResult & { id?: string }, f
   if (!PLANS.has(plan)) return { error: "Choose what kind of account this is." }
   if (plan !== "CASH_ON_HAND" && (!institution || institution.length > 60)) return { error: "Name the bank or provider (up to 60 characters)." }
   if (type && !TYPES.has(type)) return { error: "Unknown account type." }
-  const result = await financeApi<{ id: string }>("/accounts/create", { name, institution, plan, type: type || undefined, actor: viewer.name })
+  const result = await financeApi<{ id: string }>("/accounts/create", { name, institution, plan, type: type || undefined, currency: text(form, "currency") || undefined, actor: viewer.name })
   if (!result.ok) return { error: result.error }
   refresh()
   return { ok: true, id: result.data.id }
@@ -177,7 +166,7 @@ export async function saveAccountSettings(_previous: ActionResult, form: FormDat
   const result = await financeApi("/accounts/settings", {
     account_id: accountId, actor: viewer.name, display_name: text(form, "display_name") || null, type: type || null, color: color || null,
     sort_order: order ? Number(order) : null, online_banking: link || null, statements_from: from || null,
-    statement_every: every ? Number(every) : null, archived: form.get("archived") === "on", plan: plan || undefined,
+    statement_every: every ? Number(every) : null, archived: form.get("archived") === "on", plan: plan || undefined, currency: text(form, "currency") || undefined,
   })
   if (!result.ok) return { error: result.error }
   if (form.has("holding_name")) {

@@ -62,6 +62,7 @@ def main(url):
                 'accepted_category': category, 'status': 'classified', 'raw': {'demo': count}, 'provenance': []}, account=account)
 
         wealth.set_person(db, 'P0001', display_name='Alex')
+        wealth.set_settings(db, 'P0001', {'setup_guide': 'done'})  # the demo starts on a year of spending; Admin → Household opens the guide
         for account, bank, name, plan in ((CHEQUING, 'RBC', 'Everyday Chequing', 'CASH'), (VISA, 'CIBC', 'Everyday Visa', 'CARD'),
                                           (AMEX, 'Amex', 'Travel Card', 'CARD'), (TFSA, 'Wealthsimple', 'TFSA', 'TFSA')):
             wealth.add_account(db, account, bank, name, plan)

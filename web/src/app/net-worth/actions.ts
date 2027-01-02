@@ -1,6 +1,7 @@
 "use server"
 
 import { refresh } from "next/cache"
+import { parseAmount } from "@/lib/finance/amount"
 import { financeApi } from "@/lib/finance/finance-api"
 import { withLedger } from "@/lib/finance/ledger"
 import { assertCanEdit } from "@/lib/finance/scope"
@@ -19,12 +20,10 @@ function text(form: FormData, name: string): string {
   return typeof value === "string" ? value.trim() : ""
 }
 
-/** "1,234.56" → 123456 cents; undefined if not a plain non-negative amount. */
+/** An amount that isn’t negative. */
 function cents(value: string): number | undefined {
-  const clean = value.replace(/[$,\s]/g, "")
-  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return undefined
-  const [whole, fraction = ""] = clean.split(".")
-  return Number(whole) * 100 + Number(fraction.padEnd(2, "0"))
+  const amount = parseAmount(value)
+  return amount !== undefined && amount >= 0 ? amount : undefined
 }
 
 async function authorize(form: FormData): Promise<{ person: string; actor: string } | { error: string }> {
@@ -133,13 +132,13 @@ export async function saveHolding(_previous: ActionResult, form: FormData): Prom
   if ("error" in auth) return auth
   const id = text(form, "id")
   if (id && !HOLDING.test(id)) return { error: "Unknown holding." }
-  const name = text(form, "name"), asOf = text(form, "as_of"), currency = text(form, "currency") || "CAD"
+  const name = text(form, "name"), asOf = text(form, "as_of"), currency = text(form, "currency")
   if (!name) return { error: "Give the holding a name." }
   if (!DATE.test(asOf)) return { error: "Choose the date these values are from." }
-  if (currency !== "CAD" && currency !== "USD") return { error: "Unknown currency." }
+  if (!/^[A-Z]{3}$/.test(currency)) return { error: "Unknown currency." }
   const vested = cents(text(form, "vested") || "0"), unvested = cents(text(form, "unvested") || "0")
   const rate = Number(text(form, "tax_rate") || "0")
-  if (vested === undefined || unvested === undefined) return { error: "Check the amounts (dollars, like 1200 or 1,200.50)." }
+  if (vested === undefined || unvested === undefined) return { error: "Check the amounts (like 1200 or 1,200.50)." }
   if (!Number.isFinite(rate) || rate < 0 || rate > 100) return { error: "Tax at vest is a percentage from 0 to 100." }
   return call("/wealth/holding-set", {
     person_id: auth.person, id: id || undefined, name, issuer: text(form, "issuer") || null, held_at: text(form, "held_at") || null,

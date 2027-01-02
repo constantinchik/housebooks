@@ -5,6 +5,7 @@ import { RowCheckbox, SelectableTransactionRow } from "@/components/finance/sele
 import { Tip } from "@/components/finance/tip"
 import type { AccountPresentation } from "@/lib/finance/account-config"
 import type { EntityTransaction } from "@/lib/finance/entities"
+import { homeCurrency } from "@/lib/finance/home"
 import { formatCents } from "@/lib/finance/money"
 import { dayHeading } from "@/lib/finance/view"
 import { cn } from "@/lib/utils"
@@ -66,7 +67,7 @@ export function TransactionList({ rows, presentation, groups, days = false, year
             <div key={currency} className="flex items-center gap-2 px-3 py-2.5 text-sm font-semibold @min-[32rem]:items-stretch @min-[32rem]:gap-0 @min-[32rem]:p-0">
               {/* Keeps the total under the amounts when rows have checkboxes. */}
               {selectable ? <span className="order-1 hidden w-9 shrink-0 @min-[32rem]:block" aria-hidden /> : null}
-              <dt className="order-1 min-w-0 flex-1 self-center @min-[32rem]:order-3 @min-[32rem]:px-3 @min-[32rem]:py-2.5">{totals.label}<span className="ml-2 text-xs font-normal text-muted-foreground">{[totals.detail, sums.length > 1 || currency !== "CAD" ? currency : undefined].filter(Boolean).join(" · ")}</span></dt>
+              <dt className="order-1 min-w-0 flex-1 self-center @min-[32rem]:order-3 @min-[32rem]:px-3 @min-[32rem]:py-2.5">{totals.label}<span className="ml-2 text-xs font-normal text-muted-foreground">{[totals.detail, sums.length > 1 || currency !== homeCurrency() ? currency : undefined].filter(Boolean).join(" · ")}</span></dt>
               <dd className={cn(amountColumn, "order-2")}>{formatCents(cents, currency)}</dd>
             </div>
           ))}
@@ -93,7 +94,7 @@ function Row({ row, presentation, groups, date, showAccount, hideGroup, selectab
       <div className={cn(amountColumn, "order-last @min-[32rem]:order-none")}>
         <span className={cn(row.amount < 0 && "text-success")}>
           {formatCents(row.amount, row.currency)}
-          {row.currency !== "CAD" ? <span className="block text-[10px] font-normal text-muted-foreground">{row.currency}</span> : null}
+          {row.currency !== homeCurrency() ? <span className="block text-[10px] font-normal text-muted-foreground">{row.currency}</span> : null}
         </span>
       </div>
       {/* No box of its own on phones: its parts are cells of the row. */}

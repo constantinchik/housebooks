@@ -10,7 +10,7 @@ import re
 import uuid
 import zipfile
 
-from . import pg
+from . import currencies, pg
 from .schema import BASELINE, BASELINE_VERSION, LATEST_VERSION, MIGRATIONS, SCHEMA_ONLY
 
 from finance.household.inventory import item_category
@@ -147,16 +147,19 @@ class LedgerDB:
             raise ValueError('Unknown account: '+identifier)
         return dict(row)
 
-    def add_account(self,identifier,institution,namespace,name=None):
+    def add_account(self,identifier,institution,namespace,name=None,currency=None):
         safe_component(identifier); safe_component(institution)
         if not isinstance(namespace,str) or not namespace.strip():
             raise ValueError('Account namespace required')
         values=(identifier,institution,name or identifier,namespace)
+        if currency is not None and currency not in currencies.MONEY:
+            raise ValueError('Unsupported currency')
         with self.atomic():
             old=self.connection.execute('SELECT * FROM accounts WHERE id=?',(identifier,)).fetchone()
-            if old and tuple(old) != values:
+            if old and (tuple(old)[:4] != values or currency not in (None,old['currency'])):
                 raise ValueError('Account already exists with different settings')
-            self.connection.execute('INSERT INTO accounts VALUES(?,?,?,?) ON CONFLICT DO NOTHING',values)
+            self.connection.execute('INSERT INTO accounts(id,institution,name,namespace,currency) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING',
+                                    (*values,currency or currencies.household(self.connection)))
             # A new account belongs to the first person until reassigned.
             self.connection.execute("INSERT INTO account_owners(account_id,person_id,share_bp) "
                                     "SELECT ?,'P0001',10000 WHERE NOT EXISTS (SELECT 1 FROM account_owners WHERE account_id=?) ON CONFLICT DO NOTHING",

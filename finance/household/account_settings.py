@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 
 from finance.mail.purchase_import import photo_format
+from finance.ledger import currencies
 from finance.ledger.sources import archive_bytes
 from finance.ledger.storage import canonical
 
@@ -112,6 +113,24 @@ def set_card_kind(db, person_id, account_id, plan, *, actor='web'):
     return True
 
 
+# What already says an amount in the account's currency.
+KEPT_AMOUNTS = ('transactions', 'statement_documents', 'account_balances', 'value_snapshots', 'credit_limits', 'account_flows', 'asset_openings')
+
+
+def set_currency(db, person_id, account_id, currency, *, actor='web'):
+    """The currency an account is kept in, while nothing is in it yet: amounts are never reinterpreted. Returns True if it changed."""
+    if currency not in currencies.MONEY:
+        raise AccountSettingsError('Choose a currency from the list')
+    with db.atomic():
+        if db.account(account_id)['currency'] == currency:
+            return False
+        if any(db.connection.execute(f'SELECT 1 FROM {table} WHERE account_id=? LIMIT 1', (account_id,)).fetchone() for table in KEPT_AMOUNTS):
+            raise AccountSettingsError('This account already has amounts in its currency. Add another account for the other one')
+        db.connection.execute('UPDATE accounts SET currency=? WHERE id=?', (currency, account_id))
+        _event(db, person_id, account_id, 'set', {'currency': currency}, actor)
+    return True
+
+
 def save_image(db, person_id, account_id, kind, data, root, *, actor='web'):
     """Store an uploaded logo or card image and point the account at it."""
     if kind not in IMAGE_KINDS:
@@ -144,11 +163,13 @@ def _slug(text):
     return re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')[:40] or 'account'
 
 
-def create_account(db, person_id, name, institution, plan, *, account_type=None, actor='web'):
+def create_account(db, person_id, name, institution, plan, *, account_type=None, currency=None, actor='web'):
     """A new account owned by `person_id`, with a readable unique id. Returns the id."""
     from finance.networth import wealth
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
         raise AccountSettingsError('A name is 1 to 80 characters')
+    if currency is not None and currency not in currencies.MONEY:
+        raise AccountSettingsError('Choose a currency from the list')
     if plan not in PLANS:
         raise AccountSettingsError('Unknown account kind')
     if plan == 'CASH_ON_HAND':
@@ -158,14 +179,14 @@ def create_account(db, person_id, name, institution, plan, *, account_type=None,
     elif not isinstance(institution, str) or not 1 <= len(institution.strip()) <= 60:
         raise AccountSettingsError('An institution is 1 to 60 characters')
     base = _slug(f'{institution} {name}' if plan != 'CASH_ON_HAND' else f'physical cash {name}')
-    if re.fullmatch(r'cash-on-hand-(cad|usd)-p\d{4,}', base):
+    if re.fullmatch(r'cash-on-hand-[a-z]{3}-p\d{4,}', base):
         base = f'{base}-account'
     account_id, n = base, 2
     while db.connection.execute('SELECT 1 FROM accounts WHERE id=? OR namespace=?', (account_id, account_id)).fetchone():
         account_id, n = f'{base}-{n}', n + 1
     with db.atomic():
         institution_id = re.sub(r'[^A-Za-z0-9._-]+', '-', institution.strip()).strip('-.') or 'bank'
-        db.add_account(account_id, institution_id, account_id, ' '.join(name.split()))
+        db.add_account(account_id, institution_id, account_id, ' '.join(name.split()), currency)
         db.connection.execute('DELETE FROM account_owners WHERE account_id=?', (account_id,))  # add_account defaults to the owner
         db.connection.execute('INSERT INTO account_owners(account_id,person_id,share_bp) VALUES(?,?,10000)', (account_id, person_id))
         wealth.set_plan(db, account_id, plan, actor=actor)

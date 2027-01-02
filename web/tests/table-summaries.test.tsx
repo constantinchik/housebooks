@@ -68,7 +68,7 @@ describe("finance table summaries", () => {
 
   it("lists every card, most used first, including one without a statement yet", () => {
     const html = renderToStaticMarkup(createElement(CreditUtilization, {
-      presentation: {}, unlimited: [], accounts: [{ id: row.accountId, name: row.accountName, institution: row.institution }, { id: "pending-card", name: "Pending Card", institution: "Sample Bank" }],
+      presentation: {}, currency: "CAD", named: false, unlimited: [], accounts: [{ id: row.accountId, name: row.accountName, institution: row.institution }, { id: "pending-card", name: "Pending Card", institution: "Sample Bank" }],
       months: [{ period: "2026-05", balance: 25000, limit: 200000, rate: 0.125, cards: [
         { id: "pending-card", balance: 0, limit: 100000, derived: false },
         { id: row.accountId, balance: 25000, limit: 100000, statementId: 7, period: "2026-05", derived: false },

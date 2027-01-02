@@ -9,7 +9,7 @@ import { LedgerError, withLedger } from "@/lib/finance/ledger"
 import { Button } from "@/components/ui/button"
 import { GroupRows, GroupTable } from "@/components/finance/group-table"
 import { DEFAULT_GROUP_SORT, parseGroupSort, sortGroups } from "@/lib/finance/group-table"
-import { readQuotes } from "@/lib/finance/networth"
+import { readRates } from "@/lib/finance/networth"
 
 export const dynamic = "force-dynamic"
 
@@ -21,8 +21,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
   let groups: GroupSummary[]
   try {
     groups = await withLedger(async (db) => {
-      const rate = (await readQuotes(db))["USD-CAD"]?.priceMicros
-      return sortGroups(await listGroups(db, { archived: true }), sort, rate ? rate / 1e6 : 1)
+      return sortGroups(await listGroups(db, { archived: true }), sort, await readRates(db))
     })
   } catch (error) {
     if (error instanceof LedgerError) return <LedgerProblem message={error.message} />

@@ -48,6 +48,7 @@ A new web action is a route in `server/routes.py`, listed in `commands/api.py`. 
 - **One writer.** Only finance-api (`finance/`) writes the ledger. `web/` reads as `finance_web` and sends changes to finance-api.
 - **Schema:** add a numbered migration at the end of `MIGRATIONS` in `finance/ledger/schema.py`; never edit one that has shipped. If another branch took your number first, take the next one. finance-api backs up, then upgrades at start. A new table with a person's data needs a row-level security policy and a case in `tests/test_isolation.py`.
 - **Money is exact:** signed integer minor units, never floats. Unsupported currency or precision is refused.
+- **No currency is assumed:** an amount is in its account's currency, and totals are converted to the household's main one (`currencies.household(db.connection)`, in the web `homeCurrency()`). Without a rate it is left out and said so, never guessed. Only Canadian things (contribution room, the built-in PDF layouts) may say CAD.
 - **Evidence is immutable:** source files, raw rows, provenance, import receipts. Corrections are new rows with a reason. Public ids (T/R/I/L…) never change.
 - **Decisions of a person win** over rules, and both win over AI. Retried imports never reset them.
 - **Parsers fail closed:** rows must reconcile with the printed controls; never adjust a row to fit. Changing a parser's output needs a new parser version ([docs/statements.md](../../../docs/statements.md)).

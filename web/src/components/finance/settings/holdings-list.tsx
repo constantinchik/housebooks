@@ -9,9 +9,8 @@ import { Input } from "@/components/ui/input"
 import { archiveHolding, saveHolding } from "@/app/net-worth/actions"
 import type { PrivateHolding } from "@/lib/finance/networth"
 import { formatCents } from "@/lib/finance/money"
-import { dollars, Field, Select, Status, useSaved } from "./form-bits"
-
-const CURRENCIES = [["CAD", "CAD"], ["USD", "USD (converted at the live rate)"]] as const
+import { CurrencySelect } from "@/components/finance/currency-select"
+import { dollars, Field, Status, useSaved } from "./form-bits"
 
 function HoldingForm({ personId, holding, today, onDone }: { personId: string; holding?: PrivateHolding; today: string; onDone: () => void }) {
   const [state, action, pending] = useSaved(saveHolding, onDone)
@@ -23,7 +22,7 @@ function HoldingForm({ personId, holding, today, onDone }: { personId: string; h
       <Field id={`h-name-${key}`} label="Name" wide><Input id={`h-name-${key}`} name="name" maxLength={80} required defaultValue={holding?.name ?? ""} placeholder="e.g. Employer RSUs" /></Field>
       <Field id={`h-issuer-${key}`} label="Company"><Input id={`h-issuer-${key}`} name="issuer" maxLength={80} defaultValue={holding?.issuer ?? ""} placeholder="Optional" /></Field>
       <Field id={`h-held-${key}`} label="Held at"><Input id={`h-held-${key}`} name="held_at" maxLength={80} defaultValue={holding?.heldAt ?? ""} placeholder="e.g. equity plan" /></Field>
-      <Field id={`h-currency-${key}`} label="Currency"><Select id={`h-currency-${key}`} name="currency" options={CURRENCIES} value={holding?.currency ?? "CAD"} /></Field>
+      <Field id={`h-currency-${key}`} label="Currency"><CurrencySelect id={`h-currency-${key}`} value={holding?.currency} /></Field>
       <Field id={`h-as-of-${key}`} label="As of"><Input id={`h-as-of-${key}`} name="as_of" type="date" required defaultValue={today} /></Field>
       <Field id={`h-vested-${key}`} label="Vested, after tax"><Input id={`h-vested-${key}`} name="vested" inputMode="decimal" defaultValue={dollars(holding?.vestedMinor)} /></Field>
       <Field id={`h-unvested-${key}`} label="Unvested, before tax"><Input id={`h-unvested-${key}`} name="unvested" inputMode="decimal" defaultValue={dollars(holding?.unvestedGrossMinor)} /></Field>

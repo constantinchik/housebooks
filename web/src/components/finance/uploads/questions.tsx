@@ -31,7 +31,7 @@ function QuestionCard({ q }: { q: UploadQuestion }) {
     <li className="grid gap-2.5 px-3 py-3">
       <div>
         <p className="wrap-anywhere text-sm font-medium">{q.question}</p>
-        <p className="wrap-anywhere text-xs text-muted-foreground">{[q.question.includes(q.description) ? null : q.description, day(q.date), `${q.count > 1 ? `${q.count} times, ` : ""}${formatCents(q.totalMinor, "CAD")}`].filter(Boolean).join(" · ")}</p>
+        <p className="wrap-anywhere text-xs text-muted-foreground">{[q.question.includes(q.description) ? null : q.description, day(q.date), `${q.count > 1 ? `${q.count} times, ` : ""}${formatCents(q.totalMinor, q.currency)}`].filter(Boolean).join(" · ")}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {q.options.map((o) => <Button key={o} type="button" size="sm" variant="outline" disabled={pending} onClick={() => send(o)}>{pending && chosen === o ? "Saving…" : choiceLabel(o)}</Button>)}

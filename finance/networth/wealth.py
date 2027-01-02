@@ -5,6 +5,7 @@ import json
 import re
 
 from . import room
+from finance.ledger import currencies
 from finance.ledger.storage import canonical
 
 PERSON = re.compile(r'^P\d{4,}$')
@@ -119,11 +120,11 @@ def revoke(db, viewer_id, subject_id, *, actor='cli'):
 
 
 def add_account(db, account_id, institution, name, plan, *, person_id='P0001', share_bp=10000, opened_on=None,
-                first_fhsa_year=None, employer=None, match_cap_minor=None, actor='cli'):
+                first_fhsa_year=None, employer=None, match_cap_minor=None, currency=None, actor='cli'):
     with db.atomic():
         _person(db, person_id)
         if not db.connection.execute('SELECT 1 FROM accounts WHERE id=?', (account_id,)).fetchone():
-            db.add_account(account_id, institution, account_id, name)
+            db.add_account(account_id, institution, account_id, name, _money(currency) if currency else None)
         db.connection.execute('INSERT INTO account_owners(account_id,person_id,share_bp) VALUES(?,?,?) ON CONFLICT DO NOTHING',
                               (account_id, person_id, share_bp))
         set_plan(db, account_id, plan, opened_on=opened_on, first_fhsa_year=first_fhsa_year, employer=employer,
@@ -228,14 +229,22 @@ def set_manual(db, person_id, key, value, as_of, *, actor='web'):
             clean['next_tender'] = next_tender
     with db.atomic():
         _person(db, person_id)
+        clean['currency'] = currencies.household(db.connection)
         db.connection.execute('INSERT INTO manual_values(person_id,key,value_json,as_of,updated_at) VALUES(?,?,?,?,?) '
                               'ON CONFLICT(person_id,key) DO UPDATE SET value_json=excluded.value_json, as_of=excluded.as_of, updated_at=excluded.updated_at',
                               (person_id, key, canonical(clean), _date(as_of, 'As of'), _now()))
         _event(db, person_id, 'manual_value', key, 'set', {**clean, 'as_of': as_of}, actor)
 
 
-BALANCE_CURRENCIES = ('CAD', 'USD')
-COINS = ('BTC', 'ETH')  # hand-entered in units of 1e-8
+COINS = currencies.COINS  # hand-entered in units of 1e-8
+
+
+def _money(code):
+    if code not in currencies.MONEY:
+        raise WealthError('Choose a currency from the list')
+    return code
+
+
 INVESTED = ('TFSA', 'FHSA', 'RRSP', 'GROUP_RRSP', 'NONREG')
 OWED = ('CARD', 'LOAN')
 
@@ -249,7 +258,7 @@ def cash_account_name(currency):
     return f'Cash on hand ({currency})'
 
 
-def set_balance(db, person_id, account_id, as_of, amount_minor, *, currency='CAD', note=None, actor='web'):
+def set_balance(db, person_id, account_id, as_of, amount_minor, *, currency=None, note=None, actor='web'):
     """A hand-entered, dated balance: money held, coins held (BTC/ETH in 1e-8), what is owed (cards, loans),
     or an investment account's value, which is stored as a value snapshot like a statement's."""
     with db.atomic():
@@ -258,10 +267,12 @@ def set_balance(db, person_id, account_id, as_of, amount_minor, *, currency='CAD
         plan = plan[0] if plan else None
         if not plan or plan == 'EQUITY':
             raise WealthError("This account's balance can't be entered by hand")
-        if currency not in (*BALANCE_CURRENCIES, *COINS) if plan == 'CRYPTO' else currency not in BALANCE_CURRENCIES:
-            raise WealthError('Currency must be CAD or USD')
-        if plan in (*INVESTED, *OWED) and currency != 'CAD':
-            raise WealthError('Enter this account in CAD')
+        own = db.account(account_id)['currency']
+        currency = currency or own
+        if not (plan == 'CRYPTO' and currency in COINS):
+            _money(currency)
+        if plan in (*INVESTED, *OWED) and currency != own:
+            raise WealthError(f'Enter this account in {own}')
         day = _date(as_of, 'As of')
         amount = _minor(amount_minor, 'Balance', allow_negative=currency not in COINS and plan not in INVESTED)
         if plan in INVESTED:
@@ -276,13 +287,12 @@ def set_balance(db, person_id, account_id, as_of, amount_minor, *, currency='CAD
 
 def set_cash_on_hand(db, person_id, currency, as_of, amount_minor, *, actor='web'):
     """Cash on hand in one currency: its own account per person (created on first use), then a dated balance."""
-    if currency not in BALANCE_CURRENCIES:
-        raise WealthError('Currency must be CAD or USD')
+    _money(currency)
     with db.atomic():
         _person(db, person_id)
         account_id = cash_account_id(person_id, currency)
         if not db.connection.execute('SELECT 1 FROM accounts WHERE id=?', (account_id,)).fetchone():
-            add_account(db, account_id, 'cash', cash_account_name(currency), 'CASH_ON_HAND', person_id=person_id, actor=actor)
+            add_account(db, account_id, 'cash', cash_account_name(currency), 'CASH_ON_HAND', person_id=person_id, currency=currency, actor=actor)
         return set_balance(db, person_id, account_id, as_of, amount_minor, currency=currency, actor=actor)
 
 
@@ -319,6 +329,7 @@ SETTINGS = {
     'employer_name': lambda v: _text(v, 'Employer name', 60, False),
     'equity_plan_name': lambda v: _text(v, 'Equity plan name', 60, False),
     'equity_target_bp': lambda v: str(_minor(v, 'Equity target')) if isinstance(v, int) and v <= 10000 else (_ for _ in ()).throw(WealthError('Equity target is a percentage up to 100')),
+    'setup_guide': lambda v: 'done',
 }
 
 
@@ -469,10 +480,8 @@ def _holding_fields(fields, *, creating):
             clean[key] = _text(fields[key], label, 80)
     if 'next_event' in fields:
         clean['next_event'] = _text(fields['next_event'], 'Next chance to sell', 40)
-    if 'currency' in fields:
-        if fields['currency'] not in ('CAD', 'USD'):
-            raise WealthError('Currency must be CAD or USD')
-        clean['currency'] = fields['currency']
+    if creating or 'currency' in fields:
+        clean['currency'] = _money(fields['currency'])
     if 'liquid' in fields:
         if not isinstance(fields['liquid'], bool):
             raise WealthError('Liquid is true or false')
@@ -495,7 +504,7 @@ def set_holding(db, person_id, holding_id=None, *, actor='web', **fields):
         _person(db, person_id)
         now = _now()
         if holding_id is None:
-            clean = _holding_fields(fields, creating=True)
+            clean = _holding_fields({**fields, 'currency': fields.get('currency') or currencies.household(db.connection)}, creating=True)
             holding_id = _next_id(db, 'holdings', 'H')
             columns = ['id', 'person_id', *clean, 'created_at', 'updated_at']
             db.connection.execute(f'INSERT INTO holdings({",".join(columns)}) VALUES({",".join("?" * len(columns))})',

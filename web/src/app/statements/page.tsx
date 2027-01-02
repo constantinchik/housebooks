@@ -7,6 +7,7 @@ import { LedgerProblem } from "@/components/finance/ledger-problem"
 import { PageHeading } from "@/components/finance/page-heading"
 import { accountType, loadAccountConfig } from "@/lib/finance/account-config"
 import { cardBalances, creditLimits, creditUtilization, listAccounts, listStatements, statementChecklist, nextStatements, settledStatements, statementChecks, statementFacets, statementSnoozes, statementWaivers, today as ownerToday } from "@/lib/finance/entities"
+import { homeCurrency } from "@/lib/finance/home"
 import { IfCanEdit } from "@/components/finance/can-edit"
 import { UploadButton } from "@/components/finance/uploads/upload-button"
 import { LiveUploads } from "@/components/finance/uploads/upload-steps"
@@ -49,7 +50,11 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
   const imported = all.filter((s) => s.kind !== "Exports").length
   const off = [...checks.values()].filter((c) => c.state === "off").length
   const next = nextStatements(active, all, waivers, day, snoozes)
-  const utilization = creditUtilization(limits, balances, currentMonth)
+  // Limits in different currencies can't be added up, so each currency stands alone, the main one first.
+  const currencyOf = new Map(accounts.map((a) => [a.id, a.currency]))
+  const utilization = [...new Set([...limits].filter(([, history]) => history.length).map(([id]) => currencyOf.get(id) ?? homeCurrency()))]
+    .sort((a, b) => Number(b === homeCurrency()) - Number(a === homeCurrency()) || a.localeCompare(b))
+    .map((currency) => ({ currency, months: creditUtilization(new Map([...limits].filter(([id]) => (currencyOf.get(id) ?? homeCurrency()) === currency)), balances, currentMonth) }))
   const unlimited = accounts.filter((a) => cardIds.includes(a.id) && !limits.get(a.id)?.length)
 
   const withStatements = new Set(all.map((s) => s.accountId))
@@ -84,7 +89,9 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
 
       <NextStatements next={next} accounts={accounts} today={day} presentation={presentation} />
 
-      <CreditUtilization months={utilization} accounts={accounts} unlimited={unlimited} presentation={presentation} />
+      {utilization.map(({ currency, months }, i) => (
+        <CreditUtilization key={currency} currency={currency} named={utilization.length > 1} months={months} accounts={accounts} unlimited={i ? [] : unlimited} presentation={presentation} />
+      ))}
 
       <section aria-labelledby="checklist-heading" className="mb-6">
         <StatementChecklist

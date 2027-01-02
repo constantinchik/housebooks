@@ -27,12 +27,15 @@ const shortMonth = (period: string) => periodLabel(period).replace(/ (\d{2})(\d{
  * Each month is one bar the height of the whole credit line (all limits together); each card's
  * statement balance fills it from the bottom, so the filled share is the overall utilization.
  */
-export function CreditUtilization({ months, accounts, unlimited, presentation }: {
+export function CreditUtilization({ months, accounts, unlimited, presentation, currency, named }: {
   months: UtilizationMonth[]
   accounts: Named[]
   /** Credit cards left out because they have no limit set. */
   unlimited: Named[]
   presentation: Record<string, AccountPresentation>
+  /** Cards of different currencies never share a sum: each currency has its own card, which then says which. */
+  currency: string
+  named: boolean
 }) {
   if (!months.length) return null
   const byId = new Map(accounts.map((a) => [a.id, a]))
@@ -47,7 +50,7 @@ export function CreditUtilization({ months, accounts, unlimited, presentation }:
     <Card className="mb-5">
       <CardHeader>
         <CardTitle className="text-xl sm:text-2xl">
-          <Hint text="Credit utilization">
+          <Hint text={`Credit utilization${named ? ` · ${currency}` : ""}`}>
             <HintRows
               rows={[
                 { mark: <Swatch colors={cardIds.slice(0, 3).map(color)} />, term: "Owed", text: <>when each card&rsquo;s statement closed</> },
@@ -55,7 +58,7 @@ export function CreditUtilization({ months, accounts, unlimited, presentation }:
                 { mark: <LineMark dashed />, term: "30%:", text: "staying under helps your credit score, under 10% helps most" },
               ]}
               note={<>
-                A card counts from the date its limit started, as $0 until its first statement.
+                A card counts from the date its limit started, as nothing owed until its first statement.
                 {derived.length ? <> * {derived.map(name).join(", ")}: no balance printed, so it&rsquo;s the running total of rows up to each statement&rsquo;s end.</> : null}
               </>}
             />
@@ -69,16 +72,16 @@ export function CreditUtilization({ months, accounts, unlimited, presentation }:
             <p className="text-xs text-muted-foreground">used · {periodLabel(latest.period)}</p>
           </div>
           <div>
-            <p className="font-mono text-xl font-semibold tabular-nums">{formatCents(latest.balance, "CAD")}</p>
-            <p className="text-xs text-muted-foreground">of {formatCents(latest.limit, "CAD")} credit line</p>
+            <p className="font-mono text-xl font-semibold tabular-nums">{formatCents(latest.balance, currency)}</p>
+            <p className="text-xs text-muted-foreground">of {formatCents(latest.limit, currency)} credit line</p>
           </div>
         </div>
 
         <TooltipProvider delayDuration={150}>
           <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
             <div className="flex h-36 flex-col justify-between text-right font-mono text-[10px] text-muted-foreground sm:h-48" aria-hidden>
-              <span>{formatCompact(tallest, "CAD")}</span>
-              <span>$0</span>
+              <span>{formatCompact(tallest, currency)}</span>
+              <span>{formatCompact(0, currency)}</span>
             </div>
             <ol className="grid gap-1 sm:gap-2" style={{ gridTemplateColumns: `repeat(${months.length}, minmax(0, 1fr))` }} aria-label="Utilization by statement month, oldest first">
               {months.map((month) => (
@@ -87,7 +90,7 @@ export function CreditUtilization({ months, accounts, unlimited, presentation }:
                     <TooltipTrigger asChild>
                       <div
                         tabIndex={0}
-                        aria-label={`${periodLabel(month.period)}: ${percent(month.rate)} used, ${formatCents(month.balance, "CAD")} of ${formatCents(month.limit, "CAD")}`}
+                        aria-label={`${periodLabel(month.period)}: ${percent(month.rate)} used, ${formatCents(month.balance, currency)} of ${formatCents(month.limit, currency)}`}
                         className="flex h-36 flex-col justify-end rounded-sm border-b border-border focus-visible:outline-2 focus-visible:outline-ring sm:h-48"
                       >
                         <div
@@ -112,9 +115,9 @@ export function CreditUtilization({ months, accounts, unlimited, presentation }:
                           key: card.id,
                           color: color(card.id),
                           label: `${name(card.id)}${!card.period ? " (no statement yet)" : card.period !== month.period ? ` (${shortMonth(card.period)})` : ""}`,
-                          value: `${formatCents(card.balance, "CAD")} / ${formatCompact(card.limit, "CAD")} · ${percent(used(card))}`,
+                          value: `${formatCents(card.balance, currency)} / ${formatCompact(card.limit, currency)} · ${percent(used(card))}`,
                         }))}
-                        total={{ label: "All cards with limits", value: `${formatCents(month.balance, "CAD")} / ${formatCompact(month.limit, "CAD")}` }}
+                        total={{ label: "All cards with limits", value: `${formatCents(month.balance, currency)} / ${formatCompact(month.limit, currency)}` }}
                       />
                     </TooltipContent>
                   </Tooltip>
@@ -152,10 +155,10 @@ export function CreditUtilization({ months, accounts, unlimited, presentation }:
                       </Link>
                     </th>
                     <td className="py-2 text-right font-mono tabular-nums">
-                      {formatCents(card.balance, "CAD")}
+                      {formatCents(card.balance, currency)}
                       {card.derived ? <Tip label="Calculated from the statement's rows"><span className="text-muted-foreground" tabIndex={0}>*</span></Tip> : null}
                     </td>
-                    <td className="py-2 text-right font-mono tabular-nums">{formatCents(card.limit, "CAD")}</td>
+                    <td className="py-2 text-right font-mono tabular-nums">{formatCents(card.limit, currency)}</td>
                     <td className={`py-2 text-right font-mono tabular-nums ${rateTone(used(card))}`}>{percent(used(card))}</td>
                   </tr>
                 )
@@ -164,8 +167,8 @@ export function CreditUtilization({ months, accounts, unlimited, presentation }:
             <TableFooter>
               <tr>
                 <TableSummaryLabel>All cards with limits</TableSummaryLabel>
-                <td className="py-2 text-right font-mono tabular-nums">{formatCents(latest.balance, "CAD")}</td>
-                <td className="py-2 text-right font-mono tabular-nums">{formatCents(latest.limit, "CAD")}</td>
+                <td className="py-2 text-right font-mono tabular-nums">{formatCents(latest.balance, currency)}</td>
+                <td className="py-2 text-right font-mono tabular-nums">{formatCents(latest.limit, currency)}</td>
                 <td className={`py-2 text-right font-mono tabular-nums ${rateTone(latest.rate)}`}>{percent(latest.rate)}</td>
               </tr>
             </TableFooter>

@@ -2,6 +2,6 @@
 
 
 def default_zone():
-    """The admin's choice (Admin → Server), else FINANCE_TIMEZONE, else UTC."""
+    """The admin's choice (Admin → Household), else FINANCE_TIMEZONE, else UTC."""
     from .settings import zone
     return zone()

@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta, timezone
 import json
 
+from finance.ledger import currencies
 from finance.ledger.storage import canonical
 
 ITEM_CATEGORIES = ("Clothing", "Technology", "Home", "Other")
@@ -36,7 +37,7 @@ def archive_item(db, item_id, reason, *, ended_on=None, sold_minor=None, actor="
         sold_minor = 0
     elif type(sold_minor) is not int or not 0 <= sold_minor <= 10**11:
         raise ValueError("Enter what it was sold for, 0 or more")
-    currency = json.loads(row["extra_json"]).get("currency") or row["currency"] or "CAD"
+    currency = json.loads(row["extra_json"]).get("currency") or row["currency"] or currencies.household(db.connection)
     new = {"reason": reason, "ended_on": day.isoformat(), "sold_minor": sold_minor, "currency": currency}
     with db.atomic():
         old = _archive(db, item_id)

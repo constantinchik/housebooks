@@ -6,6 +6,7 @@ import { LedgerProblem } from "@/components/finance/ledger-problem"
 import { iconOnPhones, PageHeading } from "@/components/finance/page-heading"
 import { ACCOUNT_TYPE_LABELS, accountType, loadAccountConfig, type AccountPresentation, type AccountType } from "@/lib/finance/account-config"
 import { cardBalances, listAccounts, type AccountSummary } from "@/lib/finance/entities"
+import { spelled } from "@/lib/finance/home"
 import { cashAccountCurrency, latestBalances, type EnteredBalance } from "@/lib/finance/networth"
 import { LedgerError, withLedger } from "@/lib/finance/ledger"
 import { formatCents, formatCompact } from "@/lib/finance/money"
@@ -126,7 +127,7 @@ function AccountCard({ account, look, type, today, owed, entered, editable, hold
         <span className="pointer-events-none absolute top-2 left-2 z-10 flex h-6 items-center rounded-full bg-background/85 px-2 text-[11px] font-medium shadow-sm backdrop-blur-sm">
           {limit ? (
             <span>
-              <span className="font-mono tabular-nums">{limit % 100_000 === 0 ? `$${limit / 100_000}K` : formatCompact(limit, "CAD")}</span>
+              <span className="font-mono tabular-nums">{formatCompact(limit, account.currency)}</span>
               {/* On phones the percentage needs the room, or the badge runs under the edit button. */}
               <span className={owed !== undefined ? "max-sm:sr-only" : undefined}> limit</span>
               {owed !== undefined ? <span className="text-muted-foreground"> · {Math.round((owed / limit) * 100)}%<span className="max-sm:sr-only"> used</span></span> : null}
@@ -134,6 +135,7 @@ function AccountCard({ account, look, type, today, owed, entered, editable, hold
           ) : <span className="text-muted-foreground">No limit set</span>}
           {editable ? (
             <CreditLimitDialog
+              currency={account.currency}
               accountId={account.id}
               name={name}
               history={account.creditLimits}
@@ -146,7 +148,7 @@ function AccountCard({ account, look, type, today, owed, entered, editable, hold
       {editable ? (
         <IfCanEdit>
           <EditAccountButton
-            account={{ id: account.id, name: account.name, institution: account.institution, plan: account.plan ?? null, holdingName, statements: account.statements, look }}
+            account={{ id: account.id, name: account.name, institution: account.institution, plan: account.plan ?? null, holdingName, statements: account.statements, currency: account.currency, used: Boolean(account.transactions || account.statements || entered || account.creditLimits.length), look }}
             className="absolute top-2 right-2 z-10 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100"
           />
         </IfCanEdit>
@@ -181,7 +183,7 @@ function AccountCard({ account, look, type, today, owed, entered, editable, hold
             <h3 className="wrap-anywhere font-sans text-sm font-semibold leading-snug">
               <Link href={href} className="outline-none after:absolute after:inset-0">{name}</Link>
             </h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">{cash ? "Cash on hand" : ACCOUNT_TYPE_LABELS[type]} · {entered?.currency ?? cashAccountCurrency(account.id) ?? account.currency}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{cash ? "Cash on hand" : spelled(ACCOUNT_TYPE_LABELS[type])} · {entered?.currency ?? cashAccountCurrency(account.id) ?? account.currency}</p>
             {!card && account.endings.length ? <p className="text-xs text-muted-foreground tabular-nums"><CardNumber endings={account.endings} className="relative" /></p> : null}
           </div>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform max-sm:hidden group-hover:translate-x-0.5" aria-hidden />

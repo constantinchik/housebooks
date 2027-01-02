@@ -57,11 +57,11 @@ function CorrectForm({ upload, title, close }: { upload: Upload; title: string; 
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
-const signed = (minor: number) => `${minor < 0 ? "+" : ""}${formatCents(Math.abs(minor), "CAD")}`
 
 /** What the person said about an import, and what the AI did, asks or suggests. */
 export function Correction({ upload }: { upload: Upload }) {
   const fix = upload.fix
+  const signed = (minor: number) => `${minor < 0 ? "+" : ""}${formatCents(Math.abs(minor), upload.currency)}`
   const canEdit = useCanEdit()
   const categories = useCategories()
   const [error, setError] = useState<string>()

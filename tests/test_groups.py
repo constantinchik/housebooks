@@ -106,7 +106,7 @@ class StartupTests(unittest.TestCase):
             LedgerDB(path).close()
             with mock.patch.dict(os.environ, {"FINANCE_BACKUP_DIR": str(root / "Backups")}):
                 self.assertIsNone(api.prepare_ledger(path))  # current version: nothing to upgrade
-            self.assertEqual(api.health(path), (200, {"status": "ok", "schema": 36}))
+            self.assertEqual(api.health(path), (200, {"status": "ok", "schema": 37}))
 
     def test_weekly_backup_runs_when_due(self):
         with tempfile.TemporaryDirectory() as directory:

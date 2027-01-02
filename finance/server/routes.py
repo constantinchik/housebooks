@@ -19,7 +19,7 @@ HTTP (internal Docker network only, never published):
   POST /category-check/options|start|read|accept|keep|again|close   look through past transactions for one category
   POST /brands/save|reset                 Logos, colours and names of brands (admin)
   POST /google/start|finish|disconnect|run, /services/status|test|save|ai-connect|ai-disconnect   Gmail and ChatGPT setup
-  POST /household/settings           time zone, live prices, AI models and signing out of Authentik, for everyone (admin)
+  POST /household/settings           time zone, currencies, live prices, AI models and signing out of Authentik, for everyone (admin)
   POST /rules/save|move|test|apply|remove   a person's categorization rules
   POST /wealth/room                  computed contribution room for one person (read)
   POST /wealth/manual|room-baseline|flow-add|flow-remove|action-create|action-update   Net Worth writes
@@ -252,6 +252,8 @@ def _household(db, route, body, person):
         saved = settings.save(db, person, body.get('fields'), actor=actor)
         quotes.wake.set()
         return saved
+    if route == '/household/guide-again':
+        return settings.guide_again(db, person, actor=actor)
     if route.startswith('/services/'):
         admin.require_admin(db, person)
         if route == '/services/test':
@@ -295,7 +297,7 @@ def _household(db, route, body, person):
                 raise ValueError('Choose what kind of account it is')
             owner = uploads._row(db, upload)['person_id']
             with db.atomic():
-                account = account_settings.create_account(db, owner, new.get('name'), new.get('institution'), new.get('plan'), account_type=new.get('type') or None, actor=actor)
+                account = account_settings.create_account(db, owner, new.get('name'), new.get('institution'), new.get('plan'), account_type=new.get('type') or None, currency=new.get('currency') or None, actor=actor)
                 uploads.assign(db, person, upload, account, actor=actor)
         else:
             uploads.assign(db, person, upload, account, actor=actor)
@@ -329,7 +331,7 @@ def _accounts(db, route, body, person):
     actor = _actor(body)
     if route == '/accounts/create':
         return {'id': account_settings.create_account(db, person, body.get('name'), body.get('institution'), body.get('plan'),
-                                                      account_type=body.get('type') or None, actor=actor)}
+                                                      account_type=body.get('type') or None, currency=body.get('currency') or None, actor=actor)}
     account = body.get('account_id')
     if not isinstance(account, str) or account not in owners.editable_accounts(db, person):
         raise owners.AccessError("You can't change this account")
@@ -338,6 +340,8 @@ def _accounts(db, route, body, person):
         changed = account_settings.set_settings(db, person, account, fields, actor=actor)
         if body.get('plan') and account_settings.set_card_kind(db, person, account, body['plan'], actor=actor):
             changed = sorted([*changed, 'plan'])
+        if body.get('currency') and account_settings.set_currency(db, person, account, body['currency'], actor=actor):
+            changed = sorted([*changed, 'currency'])
         return {'account_id': account, 'changed': changed}
     if route == '/accounts/image':
         root, data = _image(body)
@@ -436,7 +440,7 @@ def _wealth(db, route, body):
         return {'key': body.get('key')}
     if route == '/wealth/balance':
         return wealth.set_balance(db, person, body.get('account_id'), body.get('as_of'), _int(body, 'amount_minor'),
-                                  currency=body.get('currency', 'CAD'), note=body.get('note'), actor=actor)
+                                  currency=body.get('currency'), note=body.get('note'), actor=actor)
     if route == '/wealth/cash-on-hand':
         return wealth.set_cash_on_hand(db, person, body.get('currency'), body.get('as_of'), _int(body, 'amount_minor'), actor=actor)
     if route == '/wealth/holding-set':

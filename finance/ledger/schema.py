@@ -828,7 +828,26 @@ DO $$ BEGIN
 END $$;
 """
 
-MIGRATIONS = [(14, MIGRATION_14), (15, MIGRATION_15), (16, MIGRATION_16), (17, MIGRATION_17), (18, MIGRATION_18), (19, MIGRATION_19), (20, MIGRATION_20), (21, MIGRATION_21), (22, MIGRATION_22), (23, MIGRATION_23), (24, MIGRATION_24), (25, MIGRATION_25), (26, MIGRATION_26), (27, MIGRATION_27), (28, MIGRATION_28), (29, MIGRATION_29), (30, MIGRATION_30), (31, MIGRATION_31), (32, MIGRATION_32), (33, MIGRATION_33), (34, MIGRATION_34), (35, MIGRATION_35), (36, MIGRATION_36)]
+# Any currency with two decimals (finance/ledger/currencies.py). What was there before was Canadian.
+# setup_guide: 'done' once a person finished or skipped the first steps; people who already have accounts don't need them.
+MIGRATION_37 = """
+ALTER TABLE accounts ADD COLUMN currency TEXT NOT NULL DEFAULT 'CAD' CHECK(currency ~ '^[A-Z]{3}$');
+ALTER TABLE account_balances DROP CONSTRAINT account_balances_currency_check;
+ALTER TABLE account_balances ADD CONSTRAINT account_balances_currency_check CHECK(currency ~ '^[A-Z]{3}$');
+ALTER TABLE holdings DROP CONSTRAINT holdings_currency_check;
+ALTER TABLE holdings ADD CONSTRAINT holdings_currency_check CHECK(currency ~ '^[A-Z]{3}$');
+UPDATE accounts SET currency = 'USD' WHERE id ~ '^cash-on-hand-usd-p[0-9]{4,}$';
+ALTER TABLE household_settings DROP CONSTRAINT household_settings_key_check;
+ALTER TABLE household_settings ADD CONSTRAINT household_settings_key_check
+  CHECK(key IN ('timezone','prices','ai_model','ai_small_model','authentik_sign_out','currency','currencies','canadian_accounts'));
+ALTER TABLE person_settings DROP CONSTRAINT person_settings_key_check;
+ALTER TABLE person_settings ADD CONSTRAINT person_settings_key_check
+  CHECK(key IN ('timezone','employer_name','equity_plan_name','equity_target_bp','setup_guide'));
+INSERT INTO person_settings(person_id, key, value, updated_at)
+  SELECT DISTINCT person_id, 'setup_guide', 'done', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"+00:00"') FROM account_owners;
+"""
+
+MIGRATIONS = [(14, MIGRATION_14), (15, MIGRATION_15), (16, MIGRATION_16), (17, MIGRATION_17), (18, MIGRATION_18), (19, MIGRATION_19), (20, MIGRATION_20), (21, MIGRATION_21), (22, MIGRATION_22), (23, MIGRATION_23), (24, MIGRATION_24), (25, MIGRATION_25), (26, MIGRATION_26), (27, MIGRATION_27), (28, MIGRATION_28), (29, MIGRATION_29), (30, MIGRATION_30), (31, MIGRATION_31), (32, MIGRATION_32), (33, MIGRATION_33), (34, MIGRATION_34), (35, MIGRATION_35), (36, MIGRATION_36), (37, MIGRATION_37)]
 
 def _rowid(table, column):
     return f"""

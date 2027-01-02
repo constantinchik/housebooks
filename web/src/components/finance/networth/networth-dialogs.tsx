@@ -160,7 +160,7 @@ export function ContributionDialog({ personId, accounts, today }: { personId: st
           <div className="col-span-2 flex flex-col gap-1.5"><Label htmlFor="cd-from">From</Label>
             <select id="cd-from" name="from_account_id" className={selectField}><option value="">Not tracked</option>{sources.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
           <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1"><Label htmlFor="cd-date">Date</Label><Input id="cd-date" name="date" type="date" defaultValue={today} required /></div>
-          <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1"><Label htmlFor="cd-amount">Amount (CAD)</Label><Input id="cd-amount" name="amount" inputMode="decimal" required /></div>
+          <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1"><Label htmlFor="cd-amount">Amount</Label><Input id="cd-amount" name="amount" inputMode="decimal" required /></div>
           <div className="col-span-2"><ErrorText state={state} /></div>
           <DialogFooter className="col-span-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>

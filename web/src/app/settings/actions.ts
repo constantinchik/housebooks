@@ -2,6 +2,7 @@
 
 import { loadCategories } from "@/lib/finance/category-list"
 import { refresh } from "next/cache"
+import { parseAmount } from "@/lib/finance/amount"
 import { financeApi } from "@/lib/finance/finance-api"
 import { withLedger } from "@/lib/finance/ledger"
 import type { Rule } from "@/lib/finance/rules"
@@ -20,13 +21,10 @@ function text(form: FormData, name: string): string {
   return typeof value === "string" ? value.trim() : ""
 }
 
-/** "1,234.56" → 123456 cents; undefined if not a plain non-negative amount. */
+/** An amount that isn’t negative. */
 function cents(value: string): number | undefined {
-  const clean = value.replace(/[$,\s]/g, "")
-  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return undefined
-  const [whole, fraction = ""] = clean.split(".")
-  const result = Number(whole) * 100 + Number(fraction.padEnd(2, "0"))
-  return Number.isSafeInteger(result) ? result : undefined
+  const amount = parseAmount(value)
+  return amount !== undefined && amount >= 0 ? amount : undefined
 }
 
 async function person(form: FormData): Promise<{ id: string; actor: string } | { error: string }> {
@@ -74,7 +72,7 @@ export async function saveNetWorthConfig(_previous: ActionResult, form: FormData
   const target = text(form, "emergency_target")
   if (target) {
     const value = cents(target)
-    if (value === undefined) return { error: "Check the emergency cash target (dollars, like 10000)." }
+    if (value === undefined) return { error: "Check the emergency cash target (a number, like 10000)." }
     steps.push(["/wealth/manual", { person_id: auth.id, key: "emergency_target", value: { amount_minor: value }, as_of: asOf, actor: auth.actor }])
   }
   const share = text(form, "equity_target")

@@ -1,23 +1,26 @@
-"""Live prices for the Net Worth page (keyless public sources).
+"""Live prices for the Net Worth page (keyless public sources), in the household's main currency.
 
 Requests carry only ticker symbols: nothing about the person, accounts or amounts.
-- BTC-CAD, ETH-CAD: Kraken public Ticker (latest) and OHLC (daily closes).
-- XEQT.TO, USD-CAD: Yahoo Finance chart API (latest + daily closes). Unofficial, so
-  USD-CAD falls back to the Bank of Canada daily rate (Valet API) when Yahoo fails.
-The job writes `quotes` (latest) and `prices` (daily closes) through LedgerDB; the web reads both.
+- BTC and ETH: Kraken public Ticker (latest) and OHLC (daily closes); through US dollars where Kraken has no pair.
+- Every other currency something is kept in: Yahoo Finance chart API (latest + daily closes), always against the US dollar, as
+  many pairs don't exist directly. It is unofficial, so the Canadian dollar falls back to the Bank of Canada (Valet API) and the
+  rest to the European Central Bank's daily rates (Frankfurter).
+- XEQT.TO (Yahoo), with Canadian registered accounts on.
+The job writes `quotes` (latest) and `prices` (daily closes) through LedgerDB as BTC-EUR, USD-EUR and so on; the web reads both.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import threading
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from finance.household import settings
+from finance.ledger import currencies
 from .wealth import record_price, record_quote
 
 USER_AGENT = 'Mozilla/5.0 (compatible; finance-api)'
-KRAKEN = {'BTC-CAD': ('XBTCAD', 'CAD'), 'ETH-CAD': ('ETHCAD', 'CAD')}
-YAHOO = {'XEQT.TO': ('XEQT.TO', 'CAD'), 'USD-CAD': ('CAD=X', 'CAD')}
+KRAKEN = {'BTC': 'XBT', 'ETH': 'ETH'}
+KRAKEN_MONEY = ('AUD', 'CAD', 'CHF', 'EUR', 'GBP', 'USD')
 INTERVAL_SECONDS = 300
 
 
@@ -35,53 +38,95 @@ def _day(seconds):
     return datetime.fromtimestamp(int(seconds), timezone.utc).date().isoformat()
 
 
-def kraken(symbol, get):
-    pair, currency = KRAKEN[symbol]
+def kraken(coin, money, get):
+    pair = KRAKEN[coin] + money
     ticker = get(f'https://api.kraken.com/0/public/Ticker?pair={pair}')
     if ticker.get('error'):
         raise ValueError(f'kraken: {ticker["error"]}')
     last = next(iter(ticker['result'].values()))['c'][0]
     ohlc = get(f'https://api.kraken.com/0/public/OHLC?pair={pair}&interval=1440')
     rows = next(v for k, v in ohlc['result'].items() if k != 'last')
-    closes = [(_day(r[0]), micros(r[4])) for r in rows[-400:]]
-    return {'price_micros': micros(last), 'currency': currency, 'source': 'kraken', 'closes': closes}
+    return _quote(float(last), {_day(r[0]): float(r[4]) for r in rows[-400:]}, money, 'kraken')
 
 
-def yahoo(symbol, get):
-    ticker, currency = YAHOO[symbol]
+def yahoo(ticker, currency, get):
     data = get(f'https://query1.finance.yahoo.com/v8/finance/chart/{quote(ticker)}?range=1y&interval=1d')
     result = data['chart']['result'][0]
     meta = result['meta']
-    closes = [(_day(t), micros(c)) for t, c in zip(result.get('timestamp') or [], result['indicators']['quote'][0]['close']) if c]
-    return {'price_micros': micros(meta['regularMarketPrice']), 'currency': meta.get('currency') or currency,
-            'source': 'yahoo', 'closes': closes}
+    closes = {_day(t): float(c) for t, c in zip(result.get('timestamp') or [], result['indicators']['quote'][0]['close']) if c}
+    return _quote(float(meta['regularMarketPrice']), closes, meta.get('currency') or currency, 'yahoo')
 
 
-def bank_of_canada_usdcad(get):
+def bank_of_canada(get):
     data = get('https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?recent=40')
-    obs = [(o['d'], micros(o['FXUSDCAD']['v'])) for o in data['observations'] if o.get('FXUSDCAD', {}).get('v')]
-    return {'price_micros': obs[-1][1], 'currency': 'CAD', 'source': 'bank-of-canada', 'closes': obs}
+    closes = {o['d']: float(o['FXUSDCAD']['v']) for o in data['observations'] if o.get('FXUSDCAD', {}).get('v')}
+    return _quote(closes[max(closes)], closes, 'CAD', 'bank-of-canada')
 
 
-def fetch_all(get=http_get):
-    """Returns {symbol: quote-or-error}. One failing source never blocks the others."""
-    out = {}
-    for symbol in KRAKEN:
+def central_bank(money, get):
+    since = (datetime.now(timezone.utc).date() - timedelta(days=60)).isoformat()
+    data = get(f'https://api.frankfurter.dev/v1/{since}..?base=USD&symbols={money}')
+    closes = {day: float(rates[money]) for day, rates in data['rates'].items()}
+    return _quote(closes[max(closes)], closes, money, 'ecb')
+
+
+def _quote(price, closes, currency, source):
+    return {'price': price, 'closes': closes, 'currency': currency, 'source': source}
+
+
+def _tried(*ways):
+    """The first way that works, else what went wrong with the first one."""
+    problem = None
+    for way in ways:
         try:
-            out[symbol] = kraken(symbol, get)
+            return way()
         except Exception as error:  # noqa: BLE001 - network/shape errors are reported, not raised
-            out[symbol] = {'error': f'{error.__class__.__name__}: {error}'[:200]}
-    for symbol in YAHOO:
-        try:
-            out[symbol] = yahoo(symbol, get)
-        except Exception as error:  # noqa: BLE001
-            out[symbol] = {'error': f'{error.__class__.__name__}: {error}'[:200]}
-            if symbol == 'USD-CAD':
-                try:
-                    out[symbol] = bank_of_canada_usdcad(get)
-                except Exception as fallback:  # noqa: BLE001
-                    out[symbol] = {'error': f'yahoo and bank of canada failed: {fallback.__class__.__name__}'}
-    return out
+            problem = problem or {'error': f'{error.__class__.__name__}: {error}'[:200]}
+    return problem
+
+
+def per_dollar(money, get):
+    """How much of a currency one US dollar is."""
+    if money == 'USD':
+        return _quote(1.0, {}, 'USD', 'fixed')
+    return _tried(lambda: yahoo(f'{money}=X', money, get), lambda: bank_of_canada(get) if money == 'CAD' else central_bank(money, get))
+
+
+def _combined(top, bottom, work, currency):
+    """Two quotes worked into one, day by day; a day one of them has no close for uses its last one before."""
+    failed = next((q for q in (top, bottom) if 'error' in q), None)
+    if failed:
+        return failed
+    closes, last = {}, [None, None]
+    for day in sorted({*top['closes'], *bottom['closes']}):
+        last = [q['closes'].get(day, 1.0 if q['source'] == 'fixed' else before) for q, before in zip((top, bottom), last)]
+        if None not in last:
+            closes[day] = work(*last)
+    source = next(q['source'] for q in (top, bottom) if q['source'] != 'fixed')
+    return _quote(work(top['price'], bottom['price']), closes, currency, source)
+
+
+def fetch_all(get=http_get, home='CAD', others=('USD',), funds=True):
+    """Returns {symbol: quote-or-error}, all in `home`. One failing source never blocks the others."""
+    out = {}
+    others = [c for c in others if c != home]
+    dollars = {c: per_dollar(c, get) for c in {home, *others}} if others or home not in KRAKEN_MONEY else {}
+    for money in others:
+        out[f'{money}-{home}'] = _combined(dollars[home], dollars[money], lambda a, b: a / b, home)
+    for coin in KRAKEN:
+        if home in KRAKEN_MONEY:
+            out[f'{coin}-{home}'] = _tried(lambda coin=coin: kraken(coin, home, get))
+        else:
+            out[f'{coin}-{home}'] = _combined(_tried(lambda coin=coin: kraken(coin, 'USD', get)), dollars[home], lambda a, b: a * b, home)
+    if funds:
+        out['XEQT.TO'] = _tried(lambda: yahoo('XEQT.TO', 'CAD', get))
+    return {symbol: q if 'error' in q else {'price_micros': micros(q['price']), 'currency': q['currency'], 'source': q['source'],
+                                            'closes': [(day, micros(close)) for day, close in sorted(q['closes'].items())]} for symbol, q in out.items()}
+
+
+def wanted(db):
+    """What to ask for: {home, others, funds}."""
+    return {'home': currencies.household(db.connection), 'others': currencies.in_use(db.connection), 'funds': settings.value('canadian_accounts') == 'on'}
 
 
 def store(db, results, fetched_at=None):
@@ -99,7 +144,10 @@ def store(db, results, fetched_at=None):
 
 def run_once(db_path, get=http_get):
     from finance.ledger.database import LedgerDB
-    results = fetch_all(get)
+    with LedgerDB(db_path, create=False) as db:
+        settings.load(db)
+        ask_for = wanted(db)
+    results = fetch_all(get, **ask_for)
     with LedgerDB(db_path, create=False) as db:
         stored = store(db, results)
     return {'stored': stored, 'errors': {k: v['error'] for k, v in results.items() if 'error' in v}}
@@ -117,8 +165,10 @@ def start_background(db_path, lock, interval=INTERVAL_SECONDS):
                 wake.wait(interval)
                 continue
             try:
-                results = fetch_all()
                 from finance.ledger.database import LedgerDB
+                with lock, LedgerDB(db_path, create=False) as db:
+                    ask_for = wanted(db)
+                results = fetch_all(**ask_for)
                 with lock, LedgerDB(db_path, create=False) as db:
                     stored = store(db, results)
                 errors = {k: v['error'] for k, v in results.items() if 'error' in v}

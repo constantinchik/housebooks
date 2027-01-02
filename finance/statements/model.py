@@ -87,10 +87,11 @@ class Statement:
     balances: list[Balance] = field(default_factory=list)
     controls: dict = field(default_factory=dict)
     requires_pair: bool = False
+    currency: str = 'CAD'  # of the flows; the built-in layouts are all Canadian
 
     def check(self):
         for balance in self.balances:
-            if balance.symbol=='CAD':
+            if balance.symbol==self.currency:
                 balance.check(sum(r.debit for r in self.flows),sum(r.credit for r in self.flows),liability=self.account_kind=='credit')
             else:
                 balance.check(sum(-r.quantity_units for r in self.assets if r.symbol==balance.symbol and r.quantity_units<0),
@@ -106,4 +107,5 @@ class Statement:
     def logical(self):
         return {'format':self.format,'start':self.start,'end':self.end,'flows':[r.fact() for r in self.flows],
                 'assets':[r.fact() for r in self.assets],
-                'balances':[{k:v for k,v in asdict(b).items() if k!='evidence'} for b in self.balances]}
+                'balances':[{k:v for k,v in asdict(b).items() if k!='evidence'} for b in self.balances],
+                **({'currency':self.currency} if self.currency!='CAD' else {})}  # older hashes stay as they were

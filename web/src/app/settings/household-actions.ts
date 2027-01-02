@@ -73,7 +73,7 @@ export async function testService(service: Service): Promise<ActionResult> {
   return tryService(service)
 }
 
-export async function saveHousehold(fields: { timezone?: string; prices?: boolean; ai_model?: string; ai_small_model?: string; authentik_sign_out?: boolean }): Promise<ActionResult> {
+export async function saveHousehold(fields: { timezone?: string; prices?: boolean; ai_model?: string; ai_small_model?: string; authentik_sign_out?: boolean; currency?: string; currencies?: string[]; canadian_accounts?: boolean | null }): Promise<ActionResult> {
   return call("/household/settings", { fields })
 }
 
@@ -81,8 +81,13 @@ export async function saveModels(_previous: ActionResult, form: FormData): Promi
   return saveHousehold({ ai_model: text(form, "ai_model"), ai_small_model: text(form, "ai_small_model") })
 }
 
-export async function saveZone(_previous: ActionResult, form: FormData): Promise<ActionResult> {
-  return saveHousehold({ timezone: text(form, "timezone") })
+/** The household's currencies, Canadian accounts and time zone. Canadian accounts follow the main currency unless someone chose otherwise. */
+export async function saveMoney(_previous: ActionResult, form: FormData): Promise<ActionResult> {
+  const currency = text(form, "currency"), canadian = form.get("canadian") === "on"
+  return saveHousehold({
+    timezone: text(form, "timezone"), currency, currencies: form.getAll("currencies").map(String).filter((c) => c !== currency),
+    canadian_accounts: canadian === (currency === "CAD") ? null : canadian,
+  })
 }
 
 /** Forgets the household's Google client; people's own Gmail connections wait for it. */

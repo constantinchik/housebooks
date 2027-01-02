@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label"
 import type { CsvColumns, Upload } from "@/lib/finance/household"
 
-const FORMATS = ["YYYY-MM-DD", "MM/DD/YYYY", "DD/MM/YYYY", "YYYY/MM/DD", "YYYYMMDD", "MM-DD-YYYY", "DD-MM-YYYY", "MM/DD/YY", "D Mon YYYY", "Mon D, YYYY"]
+const FORMATS = ["YYYY-MM-DD", "MM/DD/YYYY", "DD/MM/YYYY", "YYYY/MM/DD", "YYYYMMDD", "MM-DD-YYYY", "DD-MM-YYYY", "DD.MM.YYYY", "DD.MM.YY", "MM/DD/YY", "D Mon YYYY", "Mon D, YYYY"]
 
 /** Which CSV column is which; asked once per account and remembered. */
 export function ColumnsDialog({ upload, account, trigger }: { upload: Upload; account: string; trigger: React.ReactNode }) {

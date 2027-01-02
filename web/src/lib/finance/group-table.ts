@@ -33,17 +33,17 @@ export function dayCount(start: string, end: string): number {
   return Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1
 }
 
-/** One number to order by: US dollars count at today's rate, so a trip paid in them ranks where it belongs. */
-function sortTotal(group: GroupSummary, usdRate: number): number | undefined {
+/** One number to order by: other currencies count at today's rate, so a trip paid in them ranks where it belongs. */
+function sortTotal(group: GroupSummary, rates: Readonly<Record<string, number>>): number | undefined {
   const sums = Object.entries(group.spending)
-  return sums.length ? sums.reduce((sum, [currency, cents]) => sum + cents * (currency === "USD" ? usdRate : 1), 0) : undefined
+  return sums.length ? sums.reduce((sum, [currency, cents]) => sum + cents * (rates[currency] ?? 1), 0) : undefined
 }
 
 /** Groups without the value (no dates, no spending) stay at the end in both directions. */
-export function sortGroups(groups: readonly GroupSummary[], sort: string, usdRate = 1): GroupSummary[] {
+export function sortGroups(groups: readonly GroupSummary[], sort: string, rates: Readonly<Record<string, number>> = {}): GroupSummary[] {
   const [field, direction] = sort.split("-") as [GroupSortField, "asc" | "desc"]
   const valueOf = (group: GroupSummary) =>
-    field === "name" ? group.name : field === "count" ? group.count : field === "amount" ? sortTotal(group, usdRate) : groupDates(group).start
+    field === "name" ? group.name : field === "count" ? group.count : field === "amount" ? sortTotal(group, rates) : groupDates(group).start
   return groups.map((group) => ({ group, value: valueOf(group) })).sort((a, b) => {
     const name = a.group.name.localeCompare(b.group.name, "en", { numeric: true })
     if (a.value === undefined || b.value === undefined) return a.value === b.value ? name : a.value === undefined ? 1 : -1

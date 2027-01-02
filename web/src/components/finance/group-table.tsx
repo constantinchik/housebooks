@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { DEFAULT_GROUP_SORT, dateRange, dayCount, groupDates } from "@/lib/finance/group-table"
 import type { GroupSummary } from "@/lib/finance/groups"
+import { homeCurrency } from "@/lib/finance/home"
 import { formatCents } from "@/lib/finance/money"
 import { cn } from "@/lib/utils"
 import { selectField } from "./action-dialogs"
@@ -31,8 +32,8 @@ const columns = "grid grid-cols-[4rem_minmax(0,1fr)_auto] gap-x-3 px-3 @min-[44r
 function GroupRow({ group, selected, onSelect }: { group: GroupSummary; selected?: boolean; onSelect?: (checked: boolean) => void }) {
   const { start, end } = groupDates(group)
   const days = start && end && (group.startDate || group.endDate) ? dayCount(start, end) : 0
-  // One currency leads: Canadian dollars where there are any.
-  const sums = Object.entries(group.spending).sort(([a], [b]) => Number(b === "CAD") - Number(a === "CAD"))
+  // One currency leads: the household’s main one where there is any.
+  const sums = Object.entries(group.spending).sort(([a], [b]) => Number(b === homeCurrency()) - Number(a === homeCurrency()))
   return (
     <div role="row" aria-selected={onSelect ? selected : undefined} data-group-id={group.id}
       className={cn(columns, "relative items-center py-2.5 hover:bg-muted/40", selected && "bg-primary-soft hover:bg-primary-soft")}>
@@ -59,7 +60,7 @@ function GroupRow({ group, selected, onSelect }: { group: GroupSummary; selected
       <div role="cell" className="col-start-3 row-start-1 self-end text-right font-mono text-sm font-semibold whitespace-nowrap tabular-nums @min-[44rem]:col-start-5 @min-[44rem]:self-center @min-[44rem]:text-base">
         {sums.length ? sums.map(([currency, cents], i) => (
           <span key={currency} className={cn("block", i > 0 && "text-xs font-normal text-muted-foreground")}>
-            {formatCents(cents, currency)}{currency === "CAD" ? null : <span className="text-xs font-normal text-muted-foreground"> {currency}</span>}
+            {formatCents(cents, currency)}{currency === homeCurrency() ? null : <span className="text-xs font-normal text-muted-foreground"> {currency}</span>}
           </span>
         )) : <span className="font-normal text-muted-foreground"><span aria-hidden>—</span><span className="sr-only">No spending yet</span></span>}
       </div>

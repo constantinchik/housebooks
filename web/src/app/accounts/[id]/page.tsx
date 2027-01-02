@@ -16,6 +16,8 @@ import { groupOptions } from "@/lib/finance/groups"
 import { KpiRow, StatTile } from "@/components/finance/stat-tile"
 import { ACCOUNT_TYPE_LABELS, inferAccountType, loadAccountConfig } from "@/lib/finance/account-config"
 import { BalanceDialog } from "@/components/finance/accounts/balance-dialog"
+import { isCoin } from "@/lib/finance/currencies"
+import { home, homeCurrency } from "@/lib/finance/home"
 import { balanceHistory, cashAccountCurrency, type BalanceCurrency, type EnteredBalance } from "@/lib/finance/networth"
 import { currentDay, getAccount, listStatements, nextStatements, queryTransactions, statementChecklist, statementChecks, statementSnoozes, statementWaivers } from "@/lib/finance/entities"
 import { LedgerError, withLedger } from "@/lib/finance/ledger"
@@ -29,7 +31,7 @@ export const dynamic = "force-dynamic"
 const INVESTED = new Set(["TFSA", "FHSA", "RRSP", "GROUP_RRSP", "NONREG"])
 
 function formatBalance(b: EnteredBalance): string {
-  return b.currency === "BTC" || b.currency === "ETH" ? `${(b.amountMinor / 1e8).toString()} ${b.currency}` : formatCents(b.amountMinor, b.currency)
+  return isCoin(b.currency) ? `${(b.amountMinor / 1e8).toString()} ${b.currency}` : formatCents(b.amountMinor, b.currency)
 }
 
 export default async function AccountPage({ params }: { params: Promise<{ id: string }> }) {
@@ -56,7 +58,10 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
   // Statements are the better source once one prints a balance; an investment's value is always entered.
   const canEnterBalance = cash || invested || (account.plan !== null && !account.latestBalance)
   const fixedCurrency = cashAccountCurrency(account.id)
-  const offered: BalanceCurrency[] = fixedCurrency ? [fixedCurrency] : cash ? ["CAD", "USD"] : account.plan === "CRYPTO" ? ["BTC", "ETH", "CAD"] : account.plan === "CASH" || account.plan === "PREPAID_CARD" ? [balances[0]?.currency ?? "CAD"] : ["CAD"]
+  const entered = balances.map((b) => b.currency)
+  const own = [account.currency, ...home().others, homeCurrency()]
+  const offered: BalanceCurrency[] = fixedCurrency ? [fixedCurrency] : invested || owed ? [account.currency]
+    : [...new Set([...(account.plan === "CRYPTO" ? ["BTC", "ETH"] : []), ...(cash ? own : [account.currency]), ...entered])]
   const latest = [...new Map([...balances].reverse().map((b) => [b.currency, b])).values()]
   const currencies = [...offered].sort((a, b) => Number(latest.some((l) => l.currency === b)) - Number(latest.some((l) => l.currency === a)))
   const canUpload = !cash && data.editable

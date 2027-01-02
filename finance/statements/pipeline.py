@@ -240,7 +240,7 @@ def meanings(categories):
     return {**categories.meanings(), **KIND_TEXT}
 
 
-def place(merchants, *, categories=STARTING, jev=None, ask=ai.ask):
+def place(merchants, *, currency='CAD', categories=STARTING, jev=None, ask=ai.ask):
     """({key: {choice, by}}, {key: {question, options}}) for merchants no rule knows. People's names never leave here."""
     placed, asked = {}, {}
     open_ = [m for m in merchants if not m['personal']]
@@ -248,7 +248,7 @@ def place(merchants, *, categories=STARTING, jev=None, ask=ai.ask):
         from finance.services.jev import JevError, evaluate_many
         try:
             found = evaluate_many({m['key']: {'merchant': ai.mask(m['key']), 'description': ai.mask(' '.join(m['description'].split())), 'amount': f'{m["total_minor"] / 100:.2f}',
-                                              'currency': 'CAD'} for m in open_}, categories.questions(prompt('transaction_category')), client=jev, workers=4)
+                                              'currency': currency} for m in open_}, categories.questions(prompt('transaction_category')), client=jev, workers=4)
             for key, evaluation in found.items():
                 sure = categories.from_jev(evaluation.answers.get('category'), CONFIDENT)
                 if sure:
@@ -330,9 +330,10 @@ def run_next(open_db, lock, *, ask=ai.ask, jev=None):
             pass
         elif job['status'] == 'unreadable':
             content, account, before = uploads._content(job), job['account_id'], json.loads(job['detail_json'])
-            plan, institution = (uploads.plan_of(db, account), db.account(account)['institution']) if account else (None, None)
+            plan, institution, currency = (uploads.plan_of(db, account), db.account(account)['institution'], db.account(account)['currency']) if account else (None, None, None)
         else:
             merchants, categories = _unplaced(db, job['id']), db.categories
+            currency = db.account(job['account_id'])['currency']
             key = vault.get(db, 'typesafe-key') if os.environ.get('FINANCE_SECRETS_KEY_FILE') else os.environ.get('TYPESAFE_API_KEY')
     try:
         if job['status'] == 'imported':
@@ -341,7 +342,7 @@ def run_next(open_db, lock, *, ask=ai.ask, jev=None):
         if job['status'] == 'unreadable':
             asked = {}
             try:
-                (proposal, about), problem = read_statement(content, plan, institution, notes=before.get('notes', ()), known=bool(account), ask=ask), None
+                (proposal, about), problem = read_statement(content, plan, institution, notes=before.get('notes', ()), known=bool(account), currency=currency, ask=ask), None
                 about['endings'] = list(dict.fromkeys([*((before.get('found') or {}).get('endings') or []), *about['endings']]))[:4]
             except Unread as error:
                 proposal, problem, asked = None, str(error), {'ask': {'question': error.question, 'options': error.options}} if error.question else {}
@@ -365,7 +366,7 @@ def run_next(open_db, lock, *, ask=ai.ask, jev=None):
         if jev is None and key:
             from finance.services.jev import JevClient
             jev = JevClient(Path(os.environ.get('FINANCE_PRIVATE_DIR') or '/tmp') / 'Uploads' / 'jev-cache', api_key=key)
-        placed, asked = place(merchants, categories=categories, jev=jev, ask=ask)
+        placed, asked = place(merchants, currency=currency, categories=categories, jev=jev, ask=ask)
         with lock, open_db() as db:
             if _still(db, job):
                 row = uploads._row(db, job['id'])

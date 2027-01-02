@@ -69,7 +69,7 @@ class Finding(Pipeline):
         self.call('sub-sam', '/uploads/import', id=self.add('a.pdf', self.cibc('Account number 12-34567'))['id'])
         found = self.add('b.pdf', self.cibc('Account number 12-99999'))
         self.assertEqual((found['status'], found['account_id'], found['likely']), ('needs_account', None, [first]))
-        self.assertEqual(found['suggested'], {'institution': 'CIBC', 'plan': 'CASH', 'name': 'CIBC Chequing', 'type': None})
+        self.assertEqual(found['suggested'], {'institution': 'CIBC', 'plan': 'CASH', 'name': 'CIBC Chequing', 'type': None, 'currency': 'CAD'})
         self.assertEqual(self.shown(found['id'])[1]['account'][0], 'waiting')
         waiting = self.add('c.pdf', self.cibc('Account number 12-99999', 'CIBC Everyday'))
         with self.assertRaises(AccessError):
@@ -213,7 +213,7 @@ class Finding(Pipeline):
         self.work(FakeAi(reading()))
         shown, steps = self.shown(found['id'])
         self.assertEqual((shown['status'], shown['job'], steps['read'][1]), ('needs_account', None, 'Synthetic Credit Union everyday account ending 9010'))
-        self.assertEqual(shown['suggested'], {'institution': 'Synthetic Credit Union', 'plan': 'CASH', 'name': 'Synthetic Credit Union Everyday Account', 'type': 'chequing'})
+        self.assertEqual(shown['suggested'], {'institution': 'Synthetic Credit Union', 'plan': 'CASH', 'name': 'Synthetic Credit Union Everyday Account', 'type': 'chequing', 'currency': 'CAD'})
         done = self.call('sub-sam', '/uploads/account', id=found['id'], new=shown['suggested'])
         self.assertEqual((done['status'], done['job'], done['new']), ('ready', 'queued', 4))  # not read twice
         self.work(FakeAi())

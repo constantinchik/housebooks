@@ -10,6 +10,7 @@ import { AccountMark, Crumbs } from "@/components/finance/entity"
 import { LedgerProblem } from "@/components/finance/ledger-problem"
 import { ChargeStatus, ItemMark } from "@/components/finance/marks"
 import { PageHeading } from "@/components/finance/page-heading"
+import { homeCurrency } from "@/lib/finance/home"
 import { SHOPPING, spendingOn } from "@/lib/finance/categories"
 import { LedgerError, withLedger } from "@/lib/finance/ledger"
 import { today } from "@/lib/finance/entities"
@@ -67,7 +68,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       <PageHeading eyebrow={<Crumbs items={[{ label: "Inventory", href: "/inventory" }]} />} title={item.name} beside={<CopyId value={item.id} label="item ID" />}>
         {item.archive
           ? <RestoreItem id={item.id} name={item.name} />
-          : <ArchiveItem id={item.id} name={item.name} bought={item.dateIsApproximate ? undefined : item.date ?? undefined} today={day} currency={item.currency ?? "CAD"} />}
+          : <ArchiveItem id={item.id} name={item.name} bought={item.dateIsApproximate ? undefined : item.date ?? undefined} today={day} currency={item.currency ?? homeCurrency()} />}
       </PageHeading>
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start [&>*]:min-w-0">
         <ItemPhoto item={item} sizes="(max-width: 1024px) 100vw, 548px" className="h-64 rounded-xl border sm:h-80 lg:h-112" />

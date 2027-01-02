@@ -16,6 +16,8 @@ import { iconOnPhones, PageHeading } from "@/components/finance/page-heading"
 import { cn } from "@/lib/utils"
 import type { Action, Holding, NetWorthModel, Quote } from "@/lib/finance/networth"
 import { compactMoney, daysUntil, holdingValue, isStale, money, pct, units as unitText, type Bucket } from "@/lib/finance/networth-values"
+import { isCoin } from "@/lib/finance/currencies"
+import { home } from "@/lib/finance/home"
 import { ActionsDialog, ActionStateDialog, RoomBaselineDialog, ContributionDialog } from "./networth-dialogs"
 
 const ACCOUNT_COLORS = { GROUP_RRSP: "#338ced", default: "#e24d8b" }
@@ -202,9 +204,9 @@ function formatDay(date: string): string {
 
 // ------------------------------------------------------------------------------------------
 
-export function NetWorthView({ model, rooms, today, title, personId, canEdit }: {
+export function NetWorthView({ model, rooms, today, title, personId, canEdit, admin }: {
   model: NetWorthModel; rooms: RoomResult[]; today: string
-  title: string; personId: string | null; canEdit: boolean
+  title: string; personId: string | null; canEdit: boolean; admin: boolean
 }) {
   const { quotes, now } = useLiveQuotes(model.quotes)
   const employer = model.employer ?? "Employer"
@@ -223,19 +225,19 @@ export function NetWorthView({ model, rooms, today, title, personId, canEdit }: 
   // Only what this person has: an empty bucket would just be noise. Adding such an account brings it back.
   const has = {
     registered: ["TFSA", "FHSA", "RRSP", "GROUP_RRSP", "NONREG"].some((p) => plans.has(p)),
-    room: ["TFSA", "FHSA", "RRSP", "GROUP_RRSP"].some((p) => plans.has(p)) || rooms.some((r) => Object.values(r.summary?.plans ?? {}).some((p) => !p.missing_baseline)),
+    room: ["TFSA", "FHSA", "RRSP", "GROUP_RRSP"].some((p) => plans.has(p)) || home().canadian && rooms.some((r) => Object.values(r.summary?.plans ?? {}).some((p) => !p.missing_baseline)),
     equity: model.privateHoldings.length > 0 || rooms.some((r) => r.summary?.matches?.length),
     crypto: plans.has("CRYPTO") || totals.crypto > 0,
   }
-  const investedLabel = plans.has("NONREG") ? "Investments" : "Registered"
+  const investedLabel = plans.has("NONREG") || !home().canadian ? "Investments" : "Registered"
   const cashAfterDebt = totals.cash - owed
   const cashShortfall = model.emergencyTargetMinor ? Math.max(0, model.emergencyTargetMinor - cashAfterDebt) : 0
   const BUCKETS = bucketsFor(investedLabel).filter((b) => b.key === "cash" || has[b.key])
   const crypto = model.holdings.filter((h) => h.bucket === "crypto")
   const cryptoCost = crypto.reduce((s, h) => s + (h.costMinor ?? 0), 0)
   const cryptoGain = totals.crypto - cryptoCost
-  const usd = quotes["USD-CAD"]
-  const used = [...new Set(model.holdings.flatMap((h) => (h.symbol && h.symbol in { "BTC-CAD": 1, "ETH-CAD": 1, "USD-CAD": 1 } ? [h.symbol] : [])))]
+  const used = [...new Set(model.holdings.flatMap((h) => (h.symbol ? [h.symbol] : [])))]
+  const rates = used.filter((symbol) => quotes[symbol] && !isCoin(symbol.split("-")[0]))
   const staleSymbols = used.filter((s) => isStale(s, quotes[s], now))
   const lastQuote = Object.values(quotes).map((q) => q.fetchedAt).sort().at(-1)
   const cashAccounts = [
@@ -246,14 +248,14 @@ export function NetWorthView({ model, rooms, today, title, personId, canEdit }: 
     ...cashHoldings.map((h) => {
       const minor = v(h)
       const name = plansById.get(h.accountId) === "CASH_ON_HAND" ? "Cash on hand" : h.name
-      const balance = h.unitLabel === "CAD" ? compactMoney(minor) : `${h.unitLabel} ${compactMoney(h.units ?? 0)} (${compactMoney(minor)})`
+      const balance = !h.symbol ? compactMoney(minor) : `${h.unitLabel} ${compactMoney(h.units ?? 0, h.unitLabel)} (${quotes[h.symbol] || minor ? compactMoney(minor) : "no rate yet"})`
       return { key: h.key, name, minor, balance, missingBalance: false }
     }),
   ]
   const cashBreakdown = [
     { label: "Cash", color: BUCKET_COLORS.cash, amount: totals.cash, accounts: cashAccounts.sort((a, b) => b.minor - a.minor) },
     { label: "Owed", color: OWED_COLOR, amount: owed, accounts: [...model.owed].sort((a, b) => b.owedMinor - a.owedMinor).map((line) => ({
-      key: line.accountId, name: line.name, balance: line.asOf ? compactMoney(line.owedMinor) : "No balance yet", missingBalance: !line.asOf,
+      key: line.accountId, name: line.name, balance: !line.asOf ? "No balance yet" : !line.foreign ? compactMoney(line.owedMinor) : `${line.foreign.currency} ${compactMoney(line.foreign.minor, line.foreign.currency)} (${line.foreign.rated ? compactMoney(line.owedMinor) : "no rate yet"})`, missingBalance: !line.asOf,
     })) },
   ]
   const summaries: Summary[] = [
@@ -326,6 +328,13 @@ export function NetWorthView({ model, rooms, today, title, personId, canEdit }: 
         </Button> : null}
       </PageHeading>
 
+      {model.unrated.length ? (
+        <p className="mb-4 flex items-start gap-3 rounded-lg border border-warning/60 px-3 py-2 text-sm" role="status">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+          <span><b className="font-medium">Amounts in {model.unrated.join(", ")} aren&rsquo;t counted yet:</b> there is no exchange rate to {home().currency}.{" "}
+            {admin ? <>Rates come with live prices, under <Link href="/admin/connections" className="text-link hover:underline">Connections</Link>.</> : "An admin can switch on live prices, which bring the rates."}</span>
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="font-mono text-4xl font-bold tracking-tight tabular-nums">{money(total - owed)}</div>
@@ -335,7 +344,7 @@ export function NetWorthView({ model, rooms, today, title, personId, canEdit }: 
               {staleSymbols.length ? "Prices stale" : "Live"}
               {lastQuote ? ` · ${new Date(lastQuote).toLocaleTimeString("en-CA", { hour: "2-digit", minute: "2-digit" })}` : ""}
             </span></Label> : null}
-            {usd && used.includes("USD-CAD") ? <DayChange label="USD/CAD" price={usd.priceMicros} previous={model.previousClose["USD-CAD"]} digits={4} /> : null}
+            {rates.map((symbol) => <DayChange key={symbol} label={symbol.replace("-", "/")} price={quotes[symbol].priceMicros} previous={model.previousClose[symbol]} digits={4} />)}
             {model.confirmedThrough ? <span>Holdings confirmed to {formatDay(model.confirmedThrough)}</span> : null}
           </div>
         </div>
@@ -432,6 +441,9 @@ function ActionsTimeline({ actions, today, personId, canEdit }: { actions: Actio
   )
 }
 
+/** Contribution room is always in Canadian dollars, whatever the household counts in. */
+const cad: typeof money = (minor, opts) => money(minor, { ...opts, currency: "CAD" })
+
 function RoomCard({ rooms, today, personId, canEdit, accounts }: { rooms: RoomResult[]; today: string; personId: string | null; canEdit: boolean; accounts: NetWorthModel["accounts"] }) {
   return (
     <Card className="gap-3 px-3 sm:gap-3 sm:px-5">
@@ -457,21 +469,21 @@ function RoomCard({ rooms, today, personId, canEdit, accounts }: { rooms: RoomRe
             if (!s) return null
             if (s.missing_baseline) return <div key={plan} className="text-sm"><b>{plan}</b> <span className="text-muted-foreground">· enter the CRA room to see this bar</span></div>
             const room = s.room_minor ?? 0, used = s.used_minor ?? 0, left = s.remaining_minor ?? 0
-            const calc = <Rows title={`${plan} ${s.year}: how room is calculated`} rows={(s.steps ?? []).map((st) => [st.label, money(st.amount_minor)])} note={[s.note, ...(s.warnings ?? [])].filter(Boolean).join(" ")} />
+            const calc = <Rows title={`${plan} ${s.year}: how room is calculated`} rows={(s.steps ?? []).map((st) => [st.label, cad(st.amount_minor)])} note={[s.note, ...(s.warnings ?? [])].filter(Boolean).join(" ")} />
             const deadline = s.deadline ? `${formatDay(s.deadline)}${s.deadline.slice(0, 4) !== today.slice(0, 4) ? `, ${s.deadline.slice(0, 4)}` : ""} · ${left <= 0 ? "✓ done" : `${daysUntil(s.deadline, today)} days`}` : "No deadline"
-            const next = s.next ? (plan === "TFSA" ? ` · ${money(s.next.room_minor ?? 0)} on Jan 1` : plan === "RRSP" ? ` · next year up to ${money(s.next.up_to_minor ?? 0)}` : ` · ${money(s.next.room_minor ?? 0)} in ${s.next.date.slice(0, 4)}`) : ""
+            const next = s.next ? (plan === "TFSA" ? ` · ${cad(s.next.room_minor ?? 0)} on Jan 1` : plan === "RRSP" ? ` · next year up to ${cad(s.next.up_to_minor ?? 0)}` : ` · ${cad(s.next.room_minor ?? 0)} in ${s.next.date.slice(0, 4)}`) : ""
             return (
               <div key={plan}>
                 <div className="mb-1.5 flex items-baseline justify-between gap-2">
                   <Hint small text={`${plan} ${s.year}`} className="font-semibold">{calc}</Hint>
-                  <span className="font-mono text-xs tabular-nums text-muted-foreground">{money(used)} of {money(room)} · <b className={cn(left < 0 ? "text-destructive" : "text-foreground")}>{money(left)} left</b></span>
+                  <span className="font-mono text-xs tabular-nums text-muted-foreground">{cad(used)} of {cad(room)} · <b className={cn(left < 0 ? "text-destructive" : "text-foreground")}>{cad(left)} left</b></span>
                 </div>
                 <SegmentBar total={Math.max(room, used)} parts={(s.by_account ?? []).map((a) => ({
                   label: a.account_name, minor: a.amount_minor, color: accountColor(a.plan),
                   style: a.pending_minor ? { backgroundImage: "repeating-linear-gradient(135deg, transparent 0 5px, rgba(0,0,0,.25) 5px 8px)" } : undefined,
-                  tip: <Rows title={`${plan} · ${a.account_name}`} rows={[["Contributed", money(a.amount_minor)], ["Share of room", pct(a.amount_minor, room, 1)], ...(a.pending_minor ? [["Pending statement", money(a.pending_minor)] as [string, string]] : [])]} />,
-                }))} rest={{ tip: <Rows title={`${plan} · room left`} rows={[["Available", money(left)], ["Deadline", s.deadline ? formatDay(s.deadline) : "none"]]} /> }} />
-                <div className="mt-1 flex justify-between gap-2 font-mono text-xs tabular-nums text-muted-foreground"><span>{deadline}{next}</span>{s.lifetime ? <span>lifetime {money(s.lifetime.used_minor)} / {money(s.lifetime.limit_minor)}</span> : null}</div>
+                  tip: <Rows title={`${plan} · ${a.account_name}`} rows={[["Contributed", cad(a.amount_minor)], ["Share of room", pct(a.amount_minor, room, 1)], ...(a.pending_minor ? [["Pending statement", cad(a.pending_minor)] as [string, string]] : [])]} />,
+                }))} rest={{ tip: <Rows title={`${plan} · room left`} rows={[["Available", cad(left)], ["Deadline", s.deadline ? formatDay(s.deadline) : "none"]]} /> }} />
+                <div className="mt-1 flex justify-between gap-2 font-mono text-xs tabular-nums text-muted-foreground"><span>{deadline}{next}</span>{s.lifetime ? <span>lifetime {cad(s.lifetime.used_minor)} / {cad(s.lifetime.limit_minor)}</span> : null}</div>
               </div>
             )
           })}
@@ -524,10 +536,10 @@ function EmployerEquityCard({ model, employer, matches }: { model: NetWorthModel
       {matches.map((m) => (
         <div key={m.account_id} className="mt-1">
           <h4 className="text-sm font-semibold">{m.employer ?? "Employer"} match {m.year}</h4>
-          <p className="mb-1.5 text-xs text-muted-foreground">Matches your RRSP contribution up to {money(m.cap_minor)} a year</p>
-          <SegmentBar total={m.cap_minor} parts={[{ label: "Match", minor: m.received_minor, color: ACCOUNT_COLORS.GROUP_RRSP, tip: <Rows title="Employer match received" rows={[["Received", money(m.received_minor, { cents: true })], ["Yearly cap", money(m.cap_minor)], ["Reached", m.reached ? formatDay(m.reached) : "not yet"]]} /> }]} rest={{ tip: <Rows title="Match still available" rows={[["Left", money(Math.max(m.cap_minor - m.received_minor, 0), { cents: true })]]} /> }} />
+          <p className="mb-1.5 text-xs text-muted-foreground">Matches your RRSP contribution up to {cad(m.cap_minor)} a year</p>
+          <SegmentBar total={m.cap_minor} parts={[{ label: "Match", minor: m.received_minor, color: ACCOUNT_COLORS.GROUP_RRSP, tip: <Rows title="Employer match received" rows={[["Received", cad(m.received_minor, { cents: true })], ["Yearly cap", cad(m.cap_minor)], ["Reached", m.reached ? formatDay(m.reached) : "not yet"]]} /> }]} rest={{ tip: <Rows title="Match still available" rows={[["Left", cad(Math.max(m.cap_minor - m.received_minor, 0), { cents: true })]]} /> }} />
           <div className="mt-1 flex justify-between font-mono text-xs tabular-nums text-muted-foreground">
-            <span>{money(m.received_minor)} of {money(m.cap_minor)}{m.reached ? ` · reached ${formatDay(m.reached)}` : ""}</span>
+            <span>{cad(m.received_minor)} of {cad(m.cap_minor)}{m.reached ? ` · reached ${formatDay(m.reached)}` : ""}</span>
             {m.reached ? <StatusBadge kind="live">✓ full match</StatusBadge> : null}
           </div>
         </div>
@@ -670,7 +682,7 @@ function HistoryChart({ model, live, investedLabel, has }: { model: NetWorthMode
       <div ref={box} className="w-full">
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" role="img" aria-label="Net worth by month, stacked by bucket">
         {[0, 1, 2, 3, 4].map((i) => (
-          <g key={i}><line x1={pl} x2={W - pr} y1={y(tick * i)} y2={y(tick * i)} stroke="var(--border)" strokeOpacity={0.5} /><text x={pl - 8} y={y(tick * i) + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">{i ? compactMoney(tick * i).replace(".0k", "k") : "$0"}</text></g>
+          <g key={i}><line x1={pl} x2={W - pr} y1={y(tick * i)} y2={y(tick * i)} stroke="var(--border)" strokeOpacity={0.5} /><text x={pl - 8} y={y(tick * i) + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">{i ? compactMoney(tick * i).replace(".0k", "k") : compactMoney(0)}</text></g>
         ))}
         {points.map((p, i) => {
           const x = pl + band * i + (band - bw) / 2

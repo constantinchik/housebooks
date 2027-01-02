@@ -1,4 +1,4 @@
-"""What the admin chooses for the whole household in the app: time zone, live prices, AI models, signing out of Authentik.
+"""What the admin chooses for the whole household in the app: time zone, currencies, live prices, AI models, signing out of Authentik.
 
 A choice here wins over the install's own setting (environment). finance-api keeps the choices in memory, because the
 code that needs them often has no database at hand: `load` runs at the start and after each change.
@@ -7,13 +7,14 @@ import os
 import re
 from zoneinfo import ZoneInfo, available_timezones
 
+from finance.ledger import currencies
 from finance.networth import wealth
 from finance.networth.wealth import WealthError
 from .admin import require_admin
 
 MODEL = re.compile(r'[a-z0-9][A-Za-z0-9._-]{1,59}')
 DEFAULTS = {'timezone': ('FINANCE_TIMEZONE', 'UTC'), 'prices': ('FINANCE_QUOTES', 'off'), 'ai_model': (None, None), 'ai_small_model': (None, None),
-            'authentik_sign_out': (None, 'off')}
+            'authentik_sign_out': (None, 'off'), 'currency': (None, currencies.DEFAULT), 'currencies': (None, ''), 'canadian_accounts': (None, '')}
 _chosen = {}
 
 
@@ -24,6 +25,8 @@ def load(db):
 
 def value(key):
     variable, fallback = DEFAULTS[key]
+    if key == 'canadian_accounts':  # until someone says: TFSA, FHSA and RRSP belong to a household that counts in Canadian dollars
+        fallback = 'on' if value('currency') == 'CAD' else 'off'
     return _chosen.get(key) or (os.environ.get(variable, '').strip() if variable else None) or fallback
 
 
@@ -34,7 +37,13 @@ def _checked(key, given):
         return None  # back to the install's own setting
     if key == 'timezone' and given not in available_timezones():
         raise WealthError('Choose a time zone from the list')
-    if key in ('prices', 'authentik_sign_out'):
+    if key == 'currency' and given not in currencies.MONEY:
+        raise WealthError('Choose a currency from the list')
+    if key == 'currencies':
+        if not isinstance(given, list) or len(given) > 20 or any(c not in currencies.MONEY for c in given):
+            raise WealthError('Choose up to 20 currencies from the list')
+        return ','.join(sorted(set(given))) or None
+    if key in ('prices', 'authentik_sign_out', 'canadian_accounts'):
         if not isinstance(given, bool):
             raise WealthError('This setting is on or off')
         return 'on' if given else 'off'
@@ -66,6 +75,15 @@ def first_zone(db, given):
     """The first person's browser knows the time zone, so nobody has to set it. Never replaces a choice."""
     if value('timezone') == 'UTC' and isinstance(given, str) and given in available_timezones():
         _store(db, {'timezone': given})
+
+
+def guide_again(db, person, *, actor='web'):
+    """Everyone gets the setup guide the next time they open the app."""
+    with db.atomic():
+        require_admin(db, person)
+        shown = db.connection.execute("DELETE FROM person_settings WHERE key='setup_guide'").rowcount
+        wealth._event(db, None, 'household', 'setup_guide', 'again', {'people': shown}, actor)
+    return {'people': shown}
 
 
 def zone():

@@ -9,7 +9,7 @@ function formatter(currency: string, compact: boolean): Intl.NumberFormat {
       currency,
       currencyDisplay: "narrowSymbol",
       ...(compact
-        ? { notation: "compact", maximumFractionDigits: 1 }
+        ? { notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 1 }
         : { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
     })
     formatters.set(key, value)

@@ -28,6 +28,7 @@ import { groupOptions } from "@/lib/finance/groups"
 import { History, Lock } from "lucide-react"
 import { LedgerError, withLedger } from "@/lib/finance/ledger"
 import { linePrice, purchaseReceipts } from "@/lib/finance/purchases"
+import { homeCurrency } from "@/lib/finance/home"
 import { formatCents } from "@/lib/finance/money"
 import { spendingHref } from "@/lib/finance/view"
 
@@ -144,7 +145,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
             <div className="flex items-start gap-4">
               <Link href={accountHref} tabIndex={-1} aria-hidden className="flex w-12 shrink-0 justify-center pt-1"><AccountMark size="lg" id={row.accountId} institution={row.institution} presentation={presentation[row.accountId]} /></Link>
               <div className="min-w-0 flex-1">
-                <p className={cn("font-mono text-2xl leading-8 font-semibold tabular-nums", row.amount < 0 && "text-success")}>{formatCents(row.amount, row.currency)}{row.currency !== "CAD" ? <span className="ml-2 text-xs font-normal text-muted-foreground">{row.currency}</span> : null}</p>
+                <p className={cn("font-mono text-2xl leading-8 font-semibold tabular-nums", row.amount < 0 && "text-success")}>{formatCents(row.amount, row.currency)}{row.currency !== homeCurrency() ? <span className="ml-2 text-xs font-normal text-muted-foreground">{row.currency}</span> : null}</p>
                 <Link href={accountHref} className="mt-0.5 block w-fit text-sm wrap-anywhere hover:underline">{accountLabel(row.accountName, presentation[row.accountId])}</Link>
                 <p className="text-sm text-muted-foreground">{dateLabel(row.date, true)}{row.processedDate && row.processedDate !== row.date ? `, posted ${dateLabel(row.processedDate)}` : null}</p>
               </div>

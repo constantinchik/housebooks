@@ -4,7 +4,9 @@ import type { Db } from "./ledger"
 type SQLInputValue = string | number | null | string[]
 import { EXCLUDED_KINDS, SETTLEMENT_KIND, UNCATEGORIZED, bucketOf, categoryIndex, isSpendingKind, type Bucket, type Categories } from "./categories"
 import { readCategories } from "./category-list"
+import { isCoin } from "./currencies"
 import { businessOf, merchantKey } from "./merchants"
+import { formatCents } from "./money"
 import { displayName, merchantNames, type MerchantName, type Renamed } from "./names"
 import { householdZone } from "./zone"
 
@@ -102,7 +104,7 @@ async function statementTotals(db: Db, ids: number[]): Promise<Map<number, Recor
 }
 
 function primaryBalance(balances: Balance[], currencies: string[]): Balance | undefined {
-  return balances.find((b) => currencies.includes(b.symbol)) ?? balances.find((b) => b.symbol === "CAD") ?? balances[0]
+  return balances.find((b) => currencies.includes(b.symbol)) ?? balances.find((b) => !isCoin(b.symbol)) ?? balances[0]
 }
 
 export async function listStatements(db: Db, filter: StatementFilter = {}): Promise<StatementRow[]> {
@@ -381,10 +383,6 @@ export function nextStatements(
 
 export type StatementCheck = { state: "ok" | "off" | "none"; note: string }
 
-function dollars(cents: number): string {
-  return (cents / 100).toLocaleString("en-CA", { style: "currency", currency: "CAD" })
-}
-
 /**
  * Whether each statement still adds up in the ledger: its rows match the printed money in and out,
  * and its opening balance is the previous statement's closing balance. Statements that print no
@@ -393,11 +391,11 @@ function dollars(cents: number): string {
 export async function statementChecks(db: Db): Promise<Map<number, StatementCheck>> {
   const rows = (await db
     .prepare(
-      `SELECT s.id, s.account_id, d.controls_json FROM sources s LEFT JOIN statement_documents d ON d.source_id = s.id
+      `SELECT s.id, s.account_id, a.currency, d.controls_json FROM sources s JOIN accounts a ON a.id = s.account_id LEFT JOIN statement_documents d ON d.source_id = s.id
        LEFT JOIN account_plans p ON p.account_id = s.account_id
        WHERE s.kind = 'Statements' AND p.plan IS DISTINCT FROM 'CASH_ON_HAND' ORDER BY s.account_id, s.period, s.id`,
     )
-    .all()) as { id: number; account_id: string; controls_json: string | null }[]
+    .all()) as { id: number; account_id: string; currency: string; controls_json: string | null }[]
   const totals = (await statementTotals(db, rows.map((r) => r.id)))
   const previous = new Map<string, number | undefined>()
   const result = new Map<number, StatementCheck>()
@@ -407,15 +405,16 @@ export async function statementChecks(db: Db): Promise<Map<number, StatementChec
     const problems: string[] = []
     for (const b of balances) {
       // Coin balances move through asset rows, not money rows; only money currencies are compared here.
-      if (b.symbol in moved || b.symbol === "CAD") {
+      if (!isCoin(b.symbol)) {
+        const text = (cents: number) => formatCents(cents, b.symbol)
         const { out = 0, in: back = 0 } = moved[b.symbol] ?? {}
-        if (b.debit !== undefined && out !== b.debit) problems.push(`${b.symbol} money out in the ledger is ${dollars(out)}, the statement says ${dollars(b.debit)}`)
-        if (b.credit !== undefined && back !== b.credit) problems.push(`${b.symbol} money in in the ledger is ${dollars(back)}, the statement says ${dollars(b.credit)}`)
+        if (b.debit !== undefined && out !== b.debit) problems.push(`${b.symbol} money out in the ledger is ${text(out)}, the statement says ${text(b.debit)}`)
+        if (b.credit !== undefined && back !== b.credit) problems.push(`${b.symbol} money in in the ledger is ${text(back)}, the statement says ${text(b.credit)}`)
       }
       const key = `${row.account_id} ${b.symbol}`
       const before = previous.get(key)
-      if (before !== undefined && b.opening !== undefined && before !== b.opening && b.symbol === "CAD") {
-        problems.push(`opens at ${dollars(b.opening)} but the previous statement closed at ${dollars(before)}`)
+      if (before !== undefined && b.opening !== undefined && before !== b.opening && !isCoin(b.symbol)) {
+        problems.push(`opens at ${formatCents(b.opening, b.symbol)} but the previous statement closed at ${formatCents(before, b.symbol)}`)
       }
       previous.set(key, b.closing)
     }
@@ -431,7 +430,7 @@ export async function statementChecks(db: Db): Promise<Map<number, StatementChec
     const signed = integer(controls?.signed_cents)
     if (signed !== undefined) {
       const net = Object.values(moved).reduce((sum, t) => sum + t.out - t.in, 0)
-      result.set(row.id, net === signed ? { state: "ok", note: "Matches the file total" } : { state: "off", note: `Ledger rows total ${dollars(net)}, the file says ${dollars(signed)}` })
+      result.set(row.id, net === signed ? { state: "ok", note: "Matches the file total" } : { state: "off", note: `Ledger rows total ${formatCents(net, row.currency)}, the file says ${formatCents(signed, row.currency)}` })
     } else if (controls?.required_control === "paired_wallet_funding") {
       result.set(row.id, { state: "ok", note: "Matches the wallet's card funding" })
     } else {
@@ -484,7 +483,7 @@ export async function cardBalances(db: Db, accountIds: readonly string[]): Promi
     let expected = dated[0]?.period
     let contiguous = true
     for (const s of statements) {
-      const printed = primaryBalance(balancesOf(s.controls_json), ["CAD"])?.closing
+      const printed = primaryBalance(balancesOf(s.controls_json), [])?.closing
       if (s.period_end && expected) {
         if (s.period > expected) contiguous = false
         if (s.period >= expected) expected = nextPeriod(s.period)
@@ -613,14 +612,13 @@ export type AccountEnding = { ending: string; /** Month of the newest statement 
 export async function listAccounts(db: Db, month = currentMonth(), day = currentDay()): Promise<AccountSummary[]> {
   const accounts = (await db
     .prepare(
-      `SELECT a.id, a.institution, a.name, p.plan,
+      `SELECT a.id, a.institution, a.name, a.currency, p.plan,
               (SELECT statement_every FROM account_settings e WHERE e.account_id = a.id) AS every,
               (SELECT COUNT(*) FROM transactions t WHERE t.account_id = a.id) AS n,
-              (SELECT MAX(date) FROM transactions t WHERE t.account_id = a.id) AS latest,
-              (SELECT currency FROM transactions t WHERE t.account_id = a.id GROUP BY currency ORDER BY COUNT(*) DESC LIMIT 1) AS currency
+              (SELECT MAX(date) FROM transactions t WHERE t.account_id = a.id) AS latest
        FROM accounts a LEFT JOIN account_plans p ON p.account_id = a.id ORDER BY a.institution, a.name`,
     )
-    .all()) as { id: string; institution: string; name: string; plan: string | null; every: number | null; n: number; latest: string | null; currency: string | null }[]
+    .all()) as { id: string; institution: string; name: string; plan: string | null; every: number | null; n: number; latest: string | null; currency: string }[]
   const statements = (await db
     .prepare(
       `SELECT s.id, s.account_id, s.period, d.controls_json FROM sources s
@@ -636,7 +634,7 @@ export async function listAccounts(db: Db, month = currentMonth(), day = current
   return accounts.map((account) => {
     const own = account.plan === "CASH_ON_HAND" ? [] : statements.filter((s) => s.account_id === account.id)
     const periods = own.map((s) => s.period)
-    const currency = account.currency ?? "CAD"
+    const { currency } = account
     let latestBalance: AccountSummary["latestBalance"]
     for (const statement of [...own].reverse()) {
       const balance = primaryBalance(balancesOf(statement.controls_json), [currency])

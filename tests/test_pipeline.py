@@ -142,7 +142,7 @@ class ReadingTests(Pipeline):
 
     def test_unusable_readings_say_why(self):
         self.allow()
-        for changes, text in (({'readable': False, 'problem': 'This is a phone bill.'}, 'phone bill'), ({'currency': 'EUR'}, 'Canadian'), 
+        for changes, text in (({'readable': False, 'problem': 'This is a phone bill.'}, 'phone bill'), ({'currency': 'EUR'}, 'in EUR, but the account is in CAD'), ({'currency': 'JPY'}, 'Amounts in JPY'), 
                               ({'rows': [{'date': '2031-01-01', 'description': 'X', 'amount': '50.00', 'direction': 'out'}]}, 'not a date in the statement period')):
             with self.subTest(text):
                 found = self.upload(self.credit_union, 'x.pdf', self.page())
