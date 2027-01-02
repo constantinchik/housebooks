@@ -87,7 +87,7 @@ function UnsettleMonthButtonInner({ accountId, accountName, period, periodLabel 
   )
 }
 
-const SNOOZES = [{ days: 3, label: "3 days" }, { days: 7, label: "1 week" }, { days: 14, label: "2 weeks" }] as const
+const SNOOZES = [{ days: 1, label: "1 day" }, { days: 3, label: "3 days" }, { days: 7, label: "1 week" }, { days: 14, label: "2 weeks" }] as const
 
 type Month = { accountId: string; accountName: string; period: string; periodLabel: string }
 
